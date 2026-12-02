@@ -75,8 +75,9 @@ is not `null`, pass it as `offset` for the next page.
 ## Read and write
 
 A read-only task (the default) can call `read`, `list` and `grep` for files, `git` to see what
-changed and why (`status`, `diff`, `log`, `show`, `blame`, which can't run anything a
-repository's config names), and `fetch` and `search` for the web. It has no way to change a
+changed and why (`status`, `diff`, `log`, `show`, `blame`) and to look around the repository
+(`grep`, `ls-files`, `ls-tree`, `rev-parse`, `rev-list`, `merge-base`, `cat-file`, and `branch`
+and `tag` to list; none can run anything a repository's config names), and `fetch` and `search` for the web. It has no way to change a
 file or run a command. That is how ask enforces read-only.
 
 Every task also gets `fetch`, which reads a web page, such as documentation, as text. It runs in

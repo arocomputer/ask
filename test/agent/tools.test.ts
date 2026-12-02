@@ -307,6 +307,28 @@ describe("git", () => {
     assert.ok(!existsSync(join(dir, "pwned")))
   })
 
+  test("looks around a repository, with branch and tag held to listing and nothing able to start a program", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "ask-git-"))
+    const run = (...args: string[]) => execFileSync("git", args, { cwd: dir, encoding: "utf8", env: { ...process.env, GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@t", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@t" } })
+    run("init", "-q", "-b", "main")
+    writeFileSync(join(dir, "a.txt"), "needle here\n")
+    run("add", ".")
+    run("commit", "-qm", "start")
+    assert.equal(await git.run({ args: ["ls-files"] }, { dir }), "a.txt\n")
+    assert.equal(await git.run({ args: ["grep", "-n", "needle"] }, { dir }), "a.txt:1:needle here\n")
+    assert.equal(await git.run({ args: ["grep", "absent"] }, { dir }), "(no matches)")
+    assert.equal(await git.run({ args: ["branch", "--show-current"] }, { dir }), "main\n")
+    assert.match(await git.run({ args: ["branch", "-a"] }, { dir }), /^\* main\n$/)
+    // A bare name would create a branch; under --list it is a pattern that matches nothing.
+    await git.run({ args: ["branch", "planted"] }, { dir })
+    await git.run({ args: ["tag", "planted"] }, { dir })
+    assert.equal(run("branch", "--list") + run("tag", "--list"), "* main\n")
+    for (const args of [["branch", "-D", "main"], ["branch", "-m", "other"], ["branch", "--show-current", "planted"], ["tag", "-d", "v1"], ["tag", "-a", "v1", "-m", "x"]])
+      await assert.rejects(git.run({ args }, { dir }), /only lists here/)
+    for (const args of [["grep", "-Oless", "needle"], ["grep", "--open-files-in-pager=less", "needle"], ["cat-file", "--filters", "HEAD:a.txt"], ["cat-file", "--textconv", "HEAD:a.txt"]])
+      await assert.rejects(git.run({ args }, { dir }), /isn't allowed/)
+  })
+
   test("takes only read-only commands, and nothing that reads outside the repository or writes a file", async () => {
     await assert.rejects(git.run({ args: ["push"] }, { dir: "." }), /git takes one of/)
     await assert.rejects(git.run({ args: ["diff", "--no-index", "/etc/passwd", "/dev/null"] }, { dir: "." }), /isn't allowed/)

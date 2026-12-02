@@ -28,7 +28,9 @@
   instead of being half-understood, and digits sent as a string count as a number. Arguments a
   model cut off or left markup on are repaired before they run and before they are replayed to
   the provider, and a call with an empty or malformed tool name is replayed under a name the
-  provider accepts. A git subcommand the tool doesn't run now says where to search instead.
+  provider accepts. The `git` tool also runs `grep`, `ls-files`, `ls-tree`, `rev-parse`, `rev-list`,
+  `merge-base` and `cat-file`, and `branch` and `tag` to list; it still runs nothing that
+  changes the repository or starts a program.
 
 - The subagent briefing says a whole-directory search that finds nothing is the answer, so
   subagents asked about something that isn't there stop looking sooner, and it puts the
