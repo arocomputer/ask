@@ -1,6 +1,68 @@
 # Code Mode evaluation — November 2026
 
-## The branch as it ships
+## What ships
+
+Code Mode is a setting, off by default. The default is still the model calling ask's tools
+directly, and those tools and the briefing carry what the Code Mode work found: `grep` that
+takes `(?i)` and patterns that aren't regular expressions, an empty search that says how much
+it covered, `list` paths that go straight to `read`, argument checks that show the
+signature, repair of malformed calls, a `git` tool that also runs `grep`, `ls-files` and
+other read-only commands, a guard against repeating the same read, and the two briefing
+changes below.
+
+Three arms ran at the same time on 2 December, one task at a time each, so the provider's
+load fell on them alike: main (`45eeae9`), this branch as it runs by default, and this
+branch with `"codemode": true`, both at `e9b65a1`. Three repetitions on Claude Haiku 5.5,
+GPT-6 Luna, DeepSeek V4.1 Flash and GLM-5.3-Flash through OpenCode Go.
+
+| Six tasks on a private Go repository, 72 runs an arm | Passed | Turns, mean · median | Input tokens, mean · median | Seconds, mean · median |
+| --- | ---: | ---: | ---: | ---: |
+| main | 69 | 7.0 · 5.5 | 72,842 · 32,995 | 31.1 · 15.3 |
+| Default: direct tools | 69 | 5.5 · 4.0 | 48,431 · 31,068 | 22.4 · 14.2 |
+| Code Mode | 69 | 5.3 · 4.0 | 41,398 · 24,914 | 22.2 · 14.9 |
+
+| This suite's seven tasks, 84 runs an arm | Passed | Turns, mean · median | Input tokens, mean · median | Seconds, mean · median |
+| --- | ---: | ---: | ---: | ---: |
+| main | 76 | 8.3 · 6.0 | 68,112 · 18,378 | 29.3 · 14.8 |
+| Default: direct tools | 82 | 5.8 · 5.0 | 36,238 · 16,513 | 22.3 · 13.3 |
+| Code Mode | 81 | 4.5 · 4.0 | 18,230 · 12,338 | 14.5 · 12.1 |
+
+| Mean turns, main → default → Code Mode | Private repository | This suite |
+| --- | ---: | ---: |
+| Claude Haiku 5.5 | 4.9 → 3.6 → 3.4 | 5.0 → 3.8 → 3.6 |
+| GPT-6 Luna | 4.2 → 3.9 → 4.5 | 6.6 → 4.9 → 4.6 |
+| DeepSeek V4.1 Flash | 13.2 → 9.1 → 8.0 | 11.4 → 8.5 → 5.7 |
+| GLM-5.3-Flash | 5.5 → 5.3 → 5.3 | 10.1 → 5.9 → 4.0 |
+
+**The default got most of it.** With direct tools the branch takes about a quarter fewer
+turns than main and a third to a half fewer tokens, and passes as often on the repository
+and more often on the suite (82 against 76 of 84, p ≈ 0.10). Tool calls that came back as
+an error fell from 27 of 984 to 7 of 678 on the repository and from 47 of 1,091 to 17 of 835
+on the suite; ten of those 17 were `git grep -c`, refused by a flag check that was fixed
+after the run. The largest single change is the symbol that isn't there: 9.1 turns to 4.4 on
+the repository and 12.2 to 4.2 on the suite, from the empty-search message and the briefing
+line.
+
+**Code Mode adds to that where there is something to compute.** The eight-file join took 17.1
+turns on main, 9.6 by default and 3.8 in Code Mode, and passed 8, 11 and 12 of 12. On the
+suite Code Mode halves the default's tokens again; on the repository it is 15% lower. It is
+not the default because one model reviews diffs less thoroughly in it (next section), and
+because a script is a larger thing for a model to get wrong than a call.
+
+Two things were found by running the default and fixed before these numbers. Offered a
+`limit` on `read`, GLM crept through files a few lines a call and once repeated one call to
+the 100-step limit, so `limit` is now offered to scripts only. And nothing stopped that
+repetition, on main either: a model that makes the same read-only call and gets the same
+result is now told so, and six in a row end the turn.
+
+GPT-6 Luna's diff reviews, the regression that keeps Code Mode off by default, are not worse
+on the default path: it found all three planted bugs in 24 of 30 reviews on main and 23 of
+30 on this branch's direct tools.
+
+The sections below are how the branch got here, most recent first. Their Code Mode numbers
+are for Code Mode as the only interface, which is what the branch was until 2 December.
+
+## Code Mode against direct tools, 24 November
 
 Both arms ran at the same time on 24 November, so the provider's load and speed fell on them
 alike: direct tools (`45eeae9`, main) against Code Mode at `f30d135`. Three repetitions on

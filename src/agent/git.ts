@@ -12,7 +12,9 @@ import { result } from "./context.ts"
 import type { Tool } from "./tools.ts"
 
 const commands = ["status", "diff", "log", "show", "blame", "grep", "ls-files", "ls-tree", "rev-parse", "rev-list", "merge-base", "cat-file", "branch", "tag"]
-const refused = /^(--output|--no-index|--ext-diff|--textconv|--filters|--exec|--git-dir|--work-tree|--upload-pack|--receive-pack|-c$|-C$|--open-files-in-pager|-O)/
+// After a command, -c and -C are that command's own flags (grep's count and context, diff's
+// copy detection), not git's config and directory options, which only come before it.
+const refused = /^(--output|--no-index|--ext-diff|--textconv|--filters|--exec|--git-dir|--work-tree|--upload-pack|--receive-pack|--open-files-in-pager|-O)/
 /**
  * branch and tag can also create, move and delete, so they are held to listing: only these
  * flags pass, and --list is added, which makes any other word a pattern to match and never a
