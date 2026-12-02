@@ -180,6 +180,7 @@ export async function execute(h: Home, s: Session, signal?: AbortSignal) {
             models,
             search: web,
             allow: t.tools,
+            code: t.codemode === true,
             off: Object.entries(readJSON<Config>(h.config, {}).tools ?? {}).flatMap(([name, on]) => (on === false ? [name] : [])),
           })
     saveTranscript(s, r.messages)

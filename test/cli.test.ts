@@ -210,9 +210,27 @@ describe("cli", () => {
 
   test("a killed write worker retains changes made before its restart", { timeout: 15_000 }, async () => {
     const { ask, home, project, fake } = await setup([
+      { calls: [use("write", { path: "added.txt", content: "before crash" })] },
+      { text: "late", delay: 3_000 },
+      { text: "done" },
+    ])
+    execFileSync("git", ["init", "-q"], { cwd: project })
+    const { tasks } = await ask({ start: [{ prompt: "Task", write: true }] })
+    while (fake.requests.length < 2) await new Promise((done) => setTimeout(done, 20))
+    const folder = join(home, "sessions", tasks[0].id)
+    const { pid } = JSON.parse(readFileSync(join(folder, "lock"), "utf8"))
+    process.kill(pid, "SIGKILL")
+    const result = await ask({ collect: [tasks[0].id], wait: 10 })
+    assert.equal(result.tasks[0].state, "succeeded")
+    assert.deepEqual(result.tasks[0].changes, [{ path: "added.txt", change: "added" }])
+  })
+
+  test("a killed Code Mode worker retains changes made before its restart, and shows the script's unfinished call", { timeout: 15_000 }, async () => {
+    const { ask, home, project, fake } = await setup([
       { calls: [code(`await tools.shell({ command: "printf 'once\\\\n' >> added.txt; sleep 60" });`)] },
       { text: "done" },
     ])
+    writeFileSync(join(home, "config.json"), JSON.stringify({ model: "fake/m", codemode: true }))
     execFileSync("git", ["init", "-q"], { cwd: project })
     const { tasks } = await ask({ start: [{ prompt: "Task", write: true }] })
     while (!existsSync(join(project, "added.txt"))) await new Promise((done) => setTimeout(done, 20))
@@ -281,7 +299,7 @@ describe("cli", () => {
       { calls: [code('return Object.keys(tools).sort()')] }, { text: "first" },
       { calls: [code('return Object.keys(tools).sort()')] }, { text: "second" },
     ])
-    writeFileSync(join(home, "config.json"), JSON.stringify({ model: "fake/m", tools: { shell: false } }))
+    writeFileSync(join(home, "config.json"), JSON.stringify({ model: "fake/m", codemode: true, tools: { shell: false } }))
     const first = await ask({ start: [{ prompt: "Only edit", write: true, tools: ["edit", "shell"] }], wait: 15 })
     assert.equal(first.tasks[0].answer, "first")
     assert.equal(fake.requests[1].messages.at(-1).content, '["edit"]')

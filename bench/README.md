@@ -10,7 +10,7 @@ bun bench/run.ts compare callers baseline candidate
 
 | Suite | What it measures | Suite options |
 | --- | --- | --- |
-| `subagents` | Ask's own loop on pinned repo tasks: locating, reviewing, fixing and finding evidence | `--models provider/model,...`, `--tasks id,...`, `--timeout SECONDS` per task (default 900) |
+| `subagents` | Ask's own loop on pinned repo tasks: locating, reviewing, fixing and finding evidence | `--models provider/model,...`, `--tasks id,...`, `--timeout SECONDS` per task (default 900), `--code` to run it in Code Mode |
 | `callers` | Whether Claude Code, Codex and OpenCode choose ask, native delegation or neither; also grades the answer | `--arms none,skill,deny`, `--drivers claude,codex,opencode`, `--jobs id,...`, `--skill FILE`, `--opencode free\|go` |
 | `compaction` | Which task-critical facts survive a forced context overflow | `--model provider/model` |
 | `extraction` | Exact answers from raw text, same-model extraction and a separate helper model | `--model provider/model`, `--helper provider/model` |

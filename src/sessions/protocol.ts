@@ -72,7 +72,7 @@ TASK
   effort     Reasoning effort, like low, medium or high
   schema     A JSON Schema its answer must match
   timeout    Seconds before it is stopped (default: 900)
-  tools      Optional allowlist of built-in-loop capability names; [] allows none.
+  tools      Optional allowlist of tool names for ask's own loop; [] allows none.
              Can't enable a disabled tool or override read-only. Follow-ups inherit it unless
              they supply a new list. Not supported by external harnesses.
 
@@ -235,6 +235,7 @@ async function carry(h: Home, r: unknown): Promise<Result[]> {
         write: t.write ?? false,
         tools: capabilities,
         sandbox: readJSON<Config>(h.config, {}).sandbox !== false,
+        codemode: readJSON<Config>(h.config, {}).codemode === true || undefined,
         effort: t.effort ?? (t.model ? undefined : last.effort),
         schema: t.schema,
         timeout: t.timeout ?? defaultTimeout(h),
@@ -378,6 +379,7 @@ function begin(h: Home, t: Task, dir: string, model: string): Session {
       write: (t.write ?? false) || !!w,
       tools: t.tools,
       sandbox: readJSON<Config>(h.config, {}).sandbox !== false,
+      codemode: readJSON<Config>(h.config, {}).codemode === true || undefined,
       effort: t.effort,
       schema: t.schema,
       timeout: t.timeout ?? defaultTimeout(h),
@@ -484,7 +486,7 @@ function task(v: unknown, where: string): Task {
   if (typeof t.effort === "string" && !/^[a-z]{1,16}$/.test(t.effort)) throw new Invalid(`${where}.effort is a word like low, medium or high`)
   if (t.write !== undefined && typeof t.write !== "boolean") throw new Invalid(`${where}.write must be true or false`)
   if (t.tools !== undefined && (!Array.isArray(t.tools) || t.tools.length > 100 || !t.tools.every((n) => typeof n === "string" && n.length <= 128 && n.trim() === n && n !== "")))
-    throw new Invalid(`${where}.tools must be a list of up to 100 capability names`)
+    throw new Invalid(`${where}.tools must be a list of up to 100 tool names`)
   if (t.schema !== undefined && (!t.schema || typeof t.schema !== "object" || Array.isArray(t.schema))) throw new Invalid(`${where}.schema must be a JSON Schema object`)
   const timeout = seconds(t.timeout, `${where}.timeout`)
   if (timeout === 0) throw new Invalid(`${where}.timeout must be more than 0 seconds`)

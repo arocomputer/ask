@@ -20,7 +20,10 @@ export type ToolSource = { extension?: string; builtin?: boolean }
 /** What a tool needs to run: set by the loop, not by whoever registered it. */
 export type ToolSpace = { source?: ToolSource }
 
-/** A capability Code Mode may call. `readonly` tools may run in parallel. Throws reject in the script. */
+/**
+ * A tool the model may call, directly or from a Code Mode script. `readonly` tools may run in
+ * parallel. A throw becomes "error: ..." for the model, or a rejection in a script.
+ */
 export type Tool = ToolSpec & {
   readonly: boolean
   /**
@@ -31,6 +34,8 @@ export type Tool = ToolSpec & {
    * array of those paths in a script.
    */
   structured?: string
+  /** What only a script needs to know, shown after the description in the Code Mode catalog. */
+  scripting?: string
   run(args: Args, ctx: Context): Promise<string>
 }
 
@@ -158,7 +163,8 @@ const patternNote = "A pattern without a slash matches file names anywhere, like
 
 const read: Tool = {
   name: "read",
-  description: `Read a text file, up to ${lineLimit} lines or 64 KiB from an optional 1-based line. It prints with line numbers, as N<tab>text, for citing lines; content is the same text without them, for parsing; nextLine is where to continue, or null at the end.`,
+  description: `Read a text file, up to ${lineLimit} lines or 64 KiB from an optional 1-based line. It prints with line numbers, as N<tab>text, for citing lines, and says where to continue when more remain.`,
+  scripting: "content is the same text without the numbers, for parsing; nextLine is where to continue, or null at the end.",
   parameters: schema(
     {
       path: { type: "string", description: "File path, relative to the working directory" },
@@ -221,7 +227,8 @@ const read: Tool = {
 
 const list: Tool = {
   name: "list",
-  description: `List a directory's entries, directories with a trailing slash; or with pattern, every file below it that matches. ${patternNote} Omit path for the working directory. Paths are relative to the working directory, as read takes them, and the result is also their array: for (const path of await tools.list({ pattern: "*.json" })).`,
+  description: `List a directory's entries, directories with a trailing slash; or with pattern, every file below it that matches. ${patternNote} Omit path for the working directory. Paths are relative to the working directory, as read takes them.`,
+  scripting: 'The result is also the array of its paths: for (const path of await tools.list({ pattern: "*.json" })).',
   parameters: schema({
     path: { type: "string", description: "Directory path, relative to the working directory" },
     pattern: { type: "string", description: "Glob of files to find recursively" },

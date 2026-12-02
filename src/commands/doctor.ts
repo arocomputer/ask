@@ -18,7 +18,7 @@ import { positional } from "./command.ts"
 
 export const summary = "Check your setup"
 export const about = `Check that ask can run tasks: its runtime, its home folder, the model catalog, the default
-model and its key, each harness and extension, Code Mode, the background worker and git. Anything broken comes with how to fix it.`
+model and its key, each harness and extension, Code Mode when it is on, the background worker and git. Anything broken comes with how to fix it.`
 export const usage = "ask doctor"
 
 type Line = { mark: "ok" | "warn" | "fail"; name: string; detail: string; fix?: string }
@@ -96,7 +96,9 @@ export async function run(h: Home, argv: string[]): Promise<number> {
   else {
     add(box.ok ? { mark: "ok", name: "Sandbox", detail: box.detail } : { mark: "fail", name: "Sandbox", detail: `${box.detail}; built-in tasks are refused`, fix: box.fix })
   }
-  if (!box.ok) {
+  if (cfg.codemode !== true) {
+    // Off by default; nothing to check.
+  } else if (!box.ok) {
     add({ mark: usesHarness ? "warn" : "fail", name: "Code Mode", detail: `${box.detail}; scripts are refused`, fix: box.fix })
   } else {
     const probe = await runCode('{"code":"return 42"}', [], { dir: process.cwd(), signal: AbortSignal.timeout(5_000) }, () => {})

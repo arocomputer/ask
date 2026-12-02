@@ -2,37 +2,41 @@
 
 ## Unreleased
 
-- Make Code Mode forgiving of how models write JavaScript. `console.log` output is returned; a
-  script that returns nothing shows what its calls returned; every tool result reads as text and
-  also carries fields like `matches`, `content`, `stdout` and `exitCode`, replacing the
-  `format: "json"` switch; returned text comes back as labeled blocks instead of escaped JSON;
-  and errors name the line, the tool's signature or the available tools, and the calls that had
-  already completed. `print` and `text` work like `console.log`. A script that ends in an
-  expression returns its value. A script may make 128 nested calls, up from 32. A `list` result is
-  the array of its paths, given from the working directory so each can go straight to `read`. A
-  field returned whole, like `r.content` or `r.matches`, shows the result with its line numbers.
-  `grep` takes `(?i)` and searches for the text of a pattern that is not a regular expression.
-  Scripts sent together in a read-only task run together. Call arguments a model cut off or
-  left markup on are repaired before they run and before they are replayed to the provider, and
-  a call with an empty or malformed tool name is replayed under a name the provider accepts.
+- Add Code Mode, off by default. With `"codemode": true` in `config.json`, ask's own loop
+  gives the model one tool, `execute`, and the model writes JavaScript over the tools instead of
+  calling them one at a time: it can combine reads, edits, commands and extension tools in a
+  confined evaluator and send back only what matters. Tool permissions apply as before.
+  `ask show` lists what each script did and marks an interrupted action as uncertain; ask never
+  replays a script on restart. In the benchmarks it took fewer turns and tokens than direct
+  tools on every model tried, and one model reviewed diffs less thoroughly in it; see
+  `bench/reports/2026-11-codemode.md`.
 
-- An empty `grep` now says how many files it searched and what a narrower search left out,
-  and the subagent briefing says a whole-directory search that finds nothing is the answer.
-  Subagents asked about something that isn't there stop looking sooner. The briefing also puts
-  the caller's requested format ahead of its own answer layout, so an answer asked for as JSON
-  only comes back without the evidence section.
+- Code Mode is forgiving of how models write JavaScript. Every tool result reads as text and
+  also carries fields like `matches`, `content`, `stdout` and `exitCode`; a `list` result is
+  the array of its paths; `console.log`, `print` and `text` output is returned; a script that
+  ends in an expression returns its value, and one that returns nothing shows what its calls
+  returned; a field returned whole, like `r.content`, shows the result with its line numbers;
+  returned text comes back as labeled blocks instead of escaped JSON; and errors name the line,
+  the tool's signature or the available tools, and the calls that had already completed. Large
+  tool catalogs are paged through `discover`, and likely diff reviews get a short recipe.
 
-- Give likely diff reviews a short Code Mode recipe for inspecting the requested change without
-  gathering unrelated evidence. Benchmark traces now record each script, its nested actions and
-  the start of what it returned.
+- Better tools, with or without Code Mode. `grep` takes `(?i)`, searches for the text of a
+  pattern that is not a regular expression instead of failing, takes a `limit`, and when it
+  finds nothing says how many files it searched and what a narrower search left out. `list`
+  gives paths from the working directory, so each can go straight to `read`, and `read` takes
+  a `limit`. A call with an unknown or mistyped argument fails with the tool's signature
+  instead of being half-understood, and digits sent as a string count as a number. Arguments a
+  model cut off or left markup on are repaired before they run and before they are replayed to
+  the provider, and a call with an empty or malformed tool name is replayed under a name the
+  provider accepts. A git subcommand the tool doesn't run now says where to search instead.
 
-- Add per-task capability allowlists for the built-in loop, paged discovery for large tool
-  catalogs, and structured Code Mode results for file reads, `grep`, `git`, and web search.
+- The subagent briefing says a whole-directory search that finds nothing is the answer, so
+  subagents asked about something that isn't there stop looking sooner, and it puts the
+  caller's requested format ahead of its own answer layout, so an answer asked for as JSON only
+  comes back without the evidence section.
 
-- Make Code Mode the only tool interface in ask's built-in loop. Subagents can combine reads,
-  edits, commands and extension capabilities in confined JavaScript, and send only selected
-  results back to the model. Existing tool permissions still apply. `ask show` records nested
-  actions locally and marks interrupted actions as uncertain; ask never replays a script on restart.
+- Add a per-task `tools` allowlist for ask's own loop. Benchmark traces now record each
+  script, its nested actions and the start of what it returned.
 
 - Shorten the ask skill and install it in OpenCode as well as Claude Code and Codex.
   `ask install skill --prefer-ask` disables native delegation in their user settings;

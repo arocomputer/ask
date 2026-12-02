@@ -117,7 +117,7 @@ export const suite: Suite = {
   compareFiles: [import.meta.filename, join(here, "../fixtures/tasks.ts")],
   repetitions: 3,
   select(args, reps) {
-    const { values } = parseArgs({ args, options: { models: { type: "string" }, tasks: { type: "string" }, timeout: { type: "string" } } })
+    const { values } = parseArgs({ args, options: { models: { type: "string" }, tasks: { type: "string" }, timeout: { type: "string" }, code: { type: "boolean" } } })
     const models = (values.models ?? goModel).split(",")
     if (models.some((m) => !/^[^/\s]+\/\S+$/.test(m)) || new Set(models).size !== models.length)
       throw new Error("--models expects distinct provider/model IDs")
@@ -127,9 +127,14 @@ export const suite: Suite = {
     const chosen = tasks.filter((t) => ids.includes(t.id))
     const cases = models.flatMap((model) => chosen.flatMap((t) => Array.from({ length: reps }, (_, rep) => ({ model, t, rep }))))
     return {
-      inputs: { models, tasks: ids, timeout, repositories: { ask: askCommit, requests: requestsTag } },
+      inputs: { models, tasks: ids, timeout, code: values.code ?? false, repositories: { ask: askCommit, requests: requestsTag } },
       count: cases.length,
       async run(ctx) {
+        // Code Mode is a setting of the scratch profile, as it is of a user's.
+        if (values.code) {
+          const config = join(ctx.env.ASK_HOME!, "config.json")
+          writeFileSync(config, JSON.stringify({ ...JSON.parse(readFileSync(config, "utf8")), codemode: true }))
+        }
         await pool(cases, ctx.parallel, async ({ model, t, rep }) => {
           try { ctx.record(await one(ctx.checkout, ctx.env, ctx.scratch, model, t, rep, timeout, ctx.traces)) }
           catch (err) { ctx.record({ group: model, case: t.id, rep, error: (err as Error).message }) }

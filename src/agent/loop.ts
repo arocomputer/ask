@@ -1,15 +1,17 @@
-// ask's agent loop: send the conversation to a provider, run its Code Mode scripts, and stop at
-// a final answer or a limit. `onUpdate` records the model-visible transcript; `onAction` records
-// nested actions separately so intermediate tool output isn't replayed to the provider.
+// ask's agent loop: send the conversation to a provider, run the tools the model calls, feed
+// back their results, and stop at a final answer or a limit. The model calls the tools
+// directly, or, with `code`, writes scripts over them (Code Mode). The transcript is the record
+// of everything the model saw: `onUpdate` hears it after every model turn and every result.
+// `onAction` hears what a script did, which the transcript doesn't hold.
 
 import { overflowed, ProviderError, type Message, type Provider, type Usage } from "../providers/stream.ts"
 import { createHash } from "node:crypto"
 import { instructions } from "./system.ts"
 import type { Sandbox } from "../sandbox/confine.ts"
-import type { Models } from "./context.ts"
+import type { Context, Models } from "./context.ts"
 import { search, type Engine } from "./search.ts"
 import { tools as builtIn, type Tool } from "./tools.ts"
-import { catalog, execute, runCode, wellFormed } from "./code.ts"
+import { catalog, checked, execute, parsed, runCode, wellFormed } from "./code.ts"
 import type { Action } from "./steps.ts"
 
 export type RunOptions = {
@@ -29,8 +31,10 @@ export type RunOptions = {
   effort?: string
   /** A JSON Schema the final answer must match. */
   schema?: object
-  /** Replaces the task briefing; the Code Mode catalog is always appended. */
+  /** Replaces the system prompt `system.ts` builds; in Code Mode the catalog is still appended. */
   instructions?: string
+  /** Code Mode: offer one `execute` tool that runs JavaScript over the tools, not the tools themselves. */
+  code?: boolean
   /** Turn execution context; omission means tools establish their own enabled sandbox. */
   sandbox?: Sandbox
   /**
@@ -40,9 +44,9 @@ export type RunOptions = {
   models?: Models
   /** How the search tool searches the web; without one, there is no search tool. */
   search?: Engine
-  /** Names of nested capabilities to leave out, built-in or added. */
+  /** Names of tools to leave out, built-in or added. */
   off?: string[]
-  /** If present, use only these capabilities, without overriding off or read-only restrictions. */
+  /** If present, use only these tools, without overriding off or read-only restrictions. */
   allow?: string[]
   /** Tools added after the built-in ones, such as installed extensions'; only read-only ones in a read-only task. */
   extra?: Tool[]
@@ -59,7 +63,7 @@ export type RunOptions = {
   session?: string
   signal?: AbortSignal
   onUpdate?: (messages: Message[], usage: Usage) => void
-  /** Local activity only; receives a start and then an update when that nested call returns. */
+  /** What a Code Mode script did: a start, then an update when that nested call returns. */
   onAction?: (action: Action) => void
 }
 
@@ -90,9 +94,9 @@ export async function run(o: RunOptions): Promise<RunResult> {
   let context = restore(messages, o.checkpoint)
   const usage: Usage = { input: 0, output: 0, cached: 0, ...o.initialUsage }
   const tools = toolset(o)
-  const briefing = o.instructions ?? await instructions(o.dir, o.write ?? false, !!o.schema, o.sandbox?.limits, tools.some((t) => t.name === "shell"), o.sandbox)
-  const task = messages.findLast((m) => m.role === "user")?.text
-  const system = `${briefing}\n\n${catalog(tools, task)}`
+  const briefing = o.instructions ?? await instructions(o.dir, o.write ?? false, !!o.schema, o.sandbox?.limits, tools.some((t) => t.name === "shell"), o.sandbox, o.code)
+  const system = o.code ? `${briefing}\n\n${catalog(tools, messages.findLast((m) => m.role === "user")?.text)}` : briefing
+  const offered = o.code ? [execute] : tools.map(({ name, description, parameters }) => ({ name, description, parameters }))
   // The turn's models answer inside the turn, and their tokens belong to it.
   const models = o.models
     ? {
@@ -133,14 +137,14 @@ export async function run(o: RunOptions): Promise<RunResult> {
     let res
     try {
       const length = JSON.stringify(context).length
-      const estimate = measured ? measured + Math.max(0, length - measuredLength) / 4 : (length + system.length + JSON.stringify(execute).length) / 4
+      const estimate = measured ? measured + Math.max(0, length - measuredLength) / 4 : (length + system.length + JSON.stringify(offered).length) / 4
       const reserve = o.contextLimit ? Math.min(o.contextLimit / 2, Math.max(o.contextLimit * 0.15, o.maxOutput ?? 0)) : 0
       if (o.contextLimit && estimate >= o.contextLimit - reserve && compactions === 0 && await shorten(true)) compactions++
       res = await o.provider.complete({
         model: o.model,
         instructions: system,
         messages: context,
-        tools: [execute],
+        tools: offered,
         effort: o.effort,
         schema: o.schema,
         maxOutput: o.maxOutput,
@@ -166,7 +170,7 @@ export async function run(o: RunOptions): Promise<RunResult> {
     compactions = 0
     // Before the message is kept: it is replayed to the provider on every later step, and a
     // provider refuses arguments it cannot parse or a tool name it could not have issued.
-    const asked = res.message.calls.map((c) => c.name)
+    const asked = res.message.calls.map((c) => ({ name: c.name, arguments: c.arguments }))
     for (const c of res.message.calls) {
       c.arguments = wellFormed(c.arguments)
       c.name = c.name.replace(/[^a-zA-Z0-9_-]/g, "_").slice(0, 64) || "unknown"
@@ -187,14 +191,17 @@ export async function run(o: RunOptions): Promise<RunResult> {
       return end(answer ? { answer } : { error: { message: "the model gave no answer", hint: "continue the session to ask again" } }, step)
     }
     const at = messages.length - 1
-    const script = (c: (typeof calls)[number], n: number) => c.name === execute.name
-      ? runCode(c.arguments, tools, { dir: o.dir, signal: o.signal, sandbox: o.sandbox, models }, (notice) => o.onAction?.({ ...notice, at, script: n }))
-      : Promise.resolve(direct(asked[n], c.arguments, tools))
-    // Scripts sent together run together only when nothing they can reach writes.
-    const together = calls.length > 1 && tools.every((t) => t.readonly) ? await Promise.all(calls.map(script)) : undefined
+    const ctx = { dir: o.dir, signal: o.signal, sandbox: o.sandbox, models }
+    const one = (c: (typeof calls)[number], n: number) => !o.code ? call(tools, asked[n].name, asked[n].arguments, ctx)
+      : c.name === execute.name ? runCode(c.arguments, tools, ctx, (notice) => o.onAction?.({ ...notice, at, script: n }))
+      : Promise.resolve(direct(asked[n].name, c.arguments, tools))
+    // Calls sent together run together only when none can write: every tool called, or, since
+    // a script can reach them all, every tool there is.
+    const reads = o.code ? tools.every((t) => t.readonly) : asked.every((a) => tools.find((t) => t.name === a.name)?.readonly)
+    const together = calls.length > 1 && reads ? await Promise.all(calls.map(one)) : undefined
     for (const [n, c] of calls.entries()) {
       if (o.signal?.aborted) return end({ error: { message: "stopped" } }, step)
-      const output = together ? together[n] : await script(c, n)
+      const output = together ? together[n] : await one(c, n)
       const result: Message = { role: "tool", id: c.id, name: c.name, output }
       messages.push(result)
       context.push(result)
@@ -204,7 +211,26 @@ export async function run(o: RunOptions): Promise<RunResult> {
   return end({ error: { message: `hit the ${maxSteps}-step limit without answering`, hint: "continue the session to let it go on, or split the task" } }, maxSteps)
 }
 
-/** What a model hears when it calls a tool by name: only execute is callable, and how to make this call through it. */
+/**
+ * Runs one tool the model called directly and returns what it sees, errors included. Arguments
+ * get the same checks and repairs as a script's: an unknown or mistyped one is an error that
+ * shows the signature, not something silently ignored.
+ */
+async function call(tools: Tool[], name: string, text: string, ctx: Context): Promise<string> {
+  const tool = tools.find((t) => t.name === name)
+  if (!tool) return `error: no tool named ${name.slice(0, 80)}; the tools are ${tools.map((t) => t.name).join(", ")}`
+  const given = parsed(text)
+  if (!given) return "error: arguments must be a JSON object"
+  const args = checked(tool, given, tool.name)
+  if (typeof args === "string") return `error: ${args}`
+  try {
+    return await tool.run(args, ctx)
+  } catch (err) {
+    return `error: ${(err as Error).message}`
+  }
+}
+
+/** What a model in Code Mode hears when it calls a tool by name: only execute is callable, and how to make this call through it. */
 function direct(name: string, args: string, tools: Tool[]): string {
   const tool = tools.find((t) => t.name === name.replace(/^tools\./, ""))
   let given: unknown
@@ -267,7 +293,7 @@ export function interrupted(messages: Message[]): Message[] {
 }
 
 /**
- * The capabilities inside execute: the built-in ones, then added ones, which replace a built-in of the
+ * The tools a turn offers, directly or inside execute: the built-in ones, then added ones, which replace a built-in of the
  * same name; a read-only turn only gets read-only ones, so a replacement must be read-only to
  * replace a read-only tool there. `off` denies tools; `allow`, when present, can only narrow.
  */

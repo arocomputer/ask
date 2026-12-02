@@ -23,10 +23,11 @@ export function home(root = process.env.ASK_HOME || join(homedir(), ".ask")): Ho
 /**
  * config.json: the default model, the models chosen in ask settings (which ask models lists and
  * settings offers first; any catalog model still works in a request), the turn timeout in
- * seconds, what `ask install` turned on, changes to how each harness runs, and tools set to
- * false, which ask's own loop leaves out.
+ * seconds, what `ask install` turned on, changes to how each harness runs, tools set to
+ * false, which ask's own loop leaves out, and `codemode`, which has that loop offer the tools
+ * to JavaScript the model writes instead of to the model directly (off unless true).
  */
-export type Config = { model?: string; models?: string[]; timeout?: number; sandbox?: boolean; extensions?: string[]; harnesses?: Record<string, Settings>; tools?: Record<string, boolean> }
+export type Config = { model?: string; models?: string[]; timeout?: number; sandbox?: boolean; codemode?: boolean; extensions?: string[]; harnesses?: Record<string, Settings>; tools?: Record<string, boolean> }
 
 /** Refuse legacy safety settings that the new task protocol cannot silently honor. */
 export function checkConfig(h: Home): void {

@@ -22,7 +22,19 @@ function model(protocol: Protocol, url: string): Model {
 
 describe("loop", () => {
   for (const protocol of ["responses", "chat", "anthropic"] as const) {
-    test(`${protocol}: execute alone is offered and only the script's return reaches the model`, async () => {
+    test(`${protocol}: a tool call's output reaches the model and the answer comes back`, async () => {
+      const fake = await serve(protocol, [{ calls: [use("read", { path: "port.txt" })] }, { text: "It is 7341." }])
+      try {
+        const r = await run({ provider: connect(model(protocol, fake.url), "k"), model: "m", dir: project(), prompt: "Which port?" })
+        assert.equal(r.answer, "It is 7341.")
+        assert.match(JSON.stringify(fake.requests[1]), /1\\tservice-alpha listens on 7341/)
+        assert.deepEqual(r.usage, { input: 200, output: 20, cached: 0 })
+      } finally {
+        await fake.close()
+      }
+    })
+
+    test(`${protocol}: in Code Mode execute alone is offered and only the script's return reaches the model`, async () => {
       const fake = await serve(protocol, [{ calls: [code(`
         const { matches: [hit] } = await tools.grep({ pattern: "service-" + "alpha" });
         const text = await tools.read({ path: hit.path, line: hit.line });
@@ -30,7 +42,7 @@ describe("loop", () => {
       `)] }, { text: "It is 7341." }])
       try {
         const actions: string[] = []
-        const r = await run({ provider: connect(model(protocol, fake.url), "k"), model: "m", dir: project(), prompt: "Which port?", onAction: (action) => actions.push(`${action.label}: ${action.state}`) })
+        const r = await run({ provider: connect(model(protocol, fake.url), "k"), model: "m", dir: project(), prompt: "Which port?", code: true, onAction: (action) => actions.push(`${action.label}: ${action.state}`) })
         assert.deepEqual(fake.requests[0].tools.map((t: any) => t.function?.name ?? t.name), ["execute"])
         assert.equal(r.answer, "It is 7341.")
         assert.deepEqual(r.messages.find((m) => m.role === "tool"), { role: "tool", id: "call_1_0", name: "execute", output: '{"port":7341}' })
@@ -49,9 +61,8 @@ describe("loop", () => {
     try {
       const r = await run({ provider: connect(model("chat", fake.url), "k"), model: "m", dir: project(), prompt: "Weather?", extra: [tool("weather", true), tool("deploy", false)] })
       assert.equal(r.answer, "Sunny.")
-      const offered = fake.requests[0].messages[0].content
-      assert.match(offered, /tools\.weather\(/)
-      assert.doesNotMatch(offered, /tools\.deploy\(/)
+      const offered = fake.requests[0].tools.map((t: any) => t.function.name)
+      assert.ok(offered.includes("weather") && !offered.includes("deploy"))
       assert.match(JSON.stringify(fake.requests[1]), /weather ran/)
     } finally {
       await fake.close()
@@ -59,14 +70,14 @@ describe("loop", () => {
   })
 
   test("search is offered, even read-only, only when there is an engine to search with", async () => {
-    const fake = await serve("chat", [{ calls: [code('const { results: [hit] } = await tools.search({ query: "bun release" }); return hit.title')] }, { text: "Done." }, { text: "Done." }])
+    const fake = await serve("chat", [{ calls: [use("search", { query: "bun release" })] }, { text: "Done." }, { text: "Done." }])
     try {
       const engine = async (q: string) => [{ title: `found ${q}`, url: "https://example.com/", snippet: "" }]
       await run({ provider: connect(model("chat", fake.url), "k"), model: "m", dir: project(), prompt: "Look it up", search: engine })
-      assert.match(fake.requests[0].messages[0].content, /tools\.search\(/)
+      assert.ok(fake.requests[0].tools.some((t: any) => t.function.name === "search"))
       assert.match(JSON.stringify(fake.requests[1]), /found bun release/)
       await run({ provider: connect(model("chat", fake.url), "k"), model: "m", dir: project(), prompt: "Again" })
-      assert.doesNotMatch(fake.requests[2].messages[0].content, /tools\.search\(/)
+      assert.ok(!fake.requests[2].tools.some((t: any) => t.function.name === "search"))
     } finally {
       await fake.close()
     }
@@ -87,7 +98,7 @@ describe("loop", () => {
     assert.doesNotMatch(catalog(toolset({ off: ["git"] }), prompt), /For a simple diff review/)
   })
 
-  test("scripts sent together in a read-only turn run together", { timeout: 10_000 }, async () => {
+  test("read-only calls sent together run together", { timeout: 10_000 }, async () => {
     let started = 0
     const both = Promise.withResolvers<void>()
     const gate = { name: "gate", description: "gate", parameters: {}, readonly: true, run: async () => { if (++started === 2) both.resolve(); await both.promise; return "open" } }
@@ -278,9 +289,20 @@ describe("loop", () => {
   })
 
   test("a read-only task is offered no way to write or run commands", async () => {
-    const fake = await serve("chat", [{ calls: [code('return ["write", "edit", "shell", "read"].map((name) => name in tools);')] }, { text: "ok" }])
+    const fake = await serve("chat", [{ text: "ok" }])
     try {
       await run({ provider: connect(model("chat", fake.url), "k"), model: "m", dir: project(), prompt: "Look" })
+      assert.deepEqual(fake.requests[0].tools.map((t: any) => t.function.name), ["read", "list", "grep", "git", "fetch"])
+      assert.doesNotMatch(fake.requests[0].messages[0].content, /# Code Mode/)
+    } finally {
+      await fake.close()
+    }
+  })
+
+  test("in Code Mode a read-only task's catalog and scripts have no way to write or run commands", async () => {
+    const fake = await serve("chat", [{ calls: [code('return ["write", "edit", "shell", "read"].map((name) => name in tools);')] }, { text: "ok" }])
+    try {
+      await run({ provider: connect(model("chat", fake.url), "k"), model: "m", dir: project(), prompt: "Look", code: true })
       const prompt = fake.requests[0].messages[0].content
       assert.doesNotMatch(prompt, /tools\.(write|edit|shell)\(/)
       assert.equal(fake.requests[1].messages.at(-1).content, "[false,false,false,true]")
@@ -346,10 +368,44 @@ describe("loop", () => {
     }
   })
 
-  test("direct dispatch is rejected even for enabled capabilities; malformed execute fails", async () => {
-    const fake = await serve("chat", [{ calls: [{ name: "read", args: { path: "port.txt" } }] }, { text: "ok" }])
+  test("a call to a missing tool, or with arguments that aren't JSON, goes back to the model as an error", async () => {
+    const fake = await serve("chat", [{ calls: [use("delete_everything")] }, { text: "ok" }])
     try {
       const r = await run({ provider: connect(model("chat", fake.url), "k"), model: "m", dir: project(), prompt: "Go" })
+      assert.equal(r.answer, "ok")
+      assert.match(fake.requests[1].messages.at(-1).content, /^error: no tool named delete_everything; the tools are read, list, grep, git, fetch$/)
+    } finally {
+      await fake.close()
+    }
+    const bad = await run({
+      provider: { complete: async () => ({ message: { role: "assistant", text: "", calls: [{ id: "c", name: "read", arguments: "{not json" }] }, usage: { input: 0, output: 0, cached: 0 } }) },
+      model: "m",
+      dir: project(),
+      prompt: "Go",
+      maxSteps: 1,
+    })
+    assert.equal((bad.messages.at(-1) as { output: string }).output, "error: arguments must be a JSON object")
+    assert.equal((bad.messages.at(-2) as { calls: { arguments: string }[] }).calls[0].arguments, '{"malformed":"{not json"}')
+  })
+
+  test("a wrong argument is an error that shows the signature, and digits in a string still count", async () => {
+    const r = await run({
+      provider: { complete: async () => ({ message: { role: "assistant", text: "", calls: [{ id: "a", name: "read", arguments: '{"path":"port.txt","offset":3}' }, { id: "b", name: "read", arguments: '{"path":"port.txt","limit":"1"}' }] }, usage: { input: 0, output: 0, cached: 0 } }) },
+      model: "m",
+      dir: project(),
+      prompt: "Go",
+      maxSteps: 1,
+    })
+    assert.deepEqual(r.messages.slice(-2).map((m) => (m as { output: string }).output), [
+      'error: unknown argument "offset"; read takes {path: string, line?: integer, limit?: integer}',
+      "1\tservice-alpha listens on 7341\n",
+    ])
+  })
+
+  test("in Code Mode a direct call is refused with the script that makes it, and malformed execute fails", async () => {
+    const fake = await serve("chat", [{ calls: [use("read", { path: "port.txt" })] }, { text: "ok" }])
+    try {
+      const r = await run({ provider: connect(model("chat", fake.url), "k"), model: "m", dir: project(), prompt: "Go", code: true })
       assert.equal(r.answer, "ok")
       assert.equal(fake.requests[1].messages.at(-1).content, 'error: read is not callable directly. Call execute with this code instead: return await tools["read"]({"path":"port.txt"})')
     } finally {
@@ -361,9 +417,9 @@ describe("loop", () => {
       dir: project(),
       prompt: "Go",
       maxSteps: 1,
+      code: true,
     })
     assert.equal((bad.messages.at(-1) as { output: string }).output, 'error: execute takes one JSON object, {"code": "..."}, with the script as a string')
-    assert.equal((bad.messages.at(-2) as { calls: { arguments: string }[] }).calls[0].arguments, '{"malformed":"{not json"}')
   })
 
   test("a call with no name or a name no provider would issue is kept under one it will accept", async () => {
@@ -375,20 +431,29 @@ describe("loop", () => {
       maxSteps: 1,
     })
     assert.deepEqual((r.messages.at(-3) as { calls: { name: string }[] }).calls.map((c) => c.name), ["unknown", "tools_list__path________arg_value_"])
-    assert.match((r.messages.at(-1) as { output: string }).output, /^error: tools\.list\(\{path: ""\}\)<\/arg_value> is not callable directly/)
+    assert.match((r.messages.at(-1) as { output: string }).output, /^error: no tool named tools\.list\(\{path: ""\}\)<\/arg_value>; the tools are read, /)
   })
 
-  test("arguments cut off inside the script, markup and all, still run and are kept as valid JSON", async () => {
-    const cut = '{"code": "return 1 + 1;\\n</function></tool_call>'
-    const r = await run({
-      provider: { complete: async () => ({ message: { role: "assistant", text: "", calls: [{ id: "c", name: "execute", arguments: cut }] }, usage: { input: 0, output: 0, cached: 0 } }) },
+  test("arguments cut off, markup and all, still run and are kept as valid JSON", async () => {
+    const direct = await run({
+      provider: { complete: async () => ({ message: { role: "assistant", text: "", calls: [{ id: "c", name: "read", arguments: '{"path": "port.txt"</tool_call>' }] }, usage: { input: 0, output: 0, cached: 0 } }) },
       model: "m",
       dir: project(),
       prompt: "Go",
       maxSteps: 1,
     })
-    assert.equal((r.messages.at(-1) as { output: string }).output, "2")
-    assert.equal((r.messages.at(-2) as { calls: { arguments: string }[] }).calls[0].arguments, '{"code":"return 1 + 1;\\n"}')
+    assert.equal((direct.messages.at(-1) as { output: string }).output, "1\tservice-alpha listens on 7341\n")
+    assert.equal((direct.messages.at(-2) as { calls: { arguments: string }[] }).calls[0].arguments, '{"path":"port.txt"}')
+    const script = await run({
+      provider: { complete: async () => ({ message: { role: "assistant", text: "", calls: [{ id: "c", name: "execute", arguments: '{"code": "return 1 + 1;\\n</function></tool_call>' }] }, usage: { input: 0, output: 0, cached: 0 } }) },
+      model: "m",
+      dir: project(),
+      prompt: "Go",
+      maxSteps: 1,
+      code: true,
+    })
+    assert.equal((script.messages.at(-1) as { output: string }).output, "2")
+    assert.equal((script.messages.at(-2) as { calls: { arguments: string }[] }).calls[0].arguments, '{"code":"return 1 + 1;\\n"}')
   })
 
   test("a reply cut off at the output limit is a failure, not an answer", async () => {

@@ -134,10 +134,10 @@ while still cleaning up the others. Open a new caller session to pick up the cha
 
 ## Turning tools off, and replacing them
 
-Inside [Code Mode](sessions.md#code-mode-and-tool-permissions), ask's own loop gives a subagent
-`read`, `list`, `grep`, `git`, `fetch` and `search`, plus `write`, `edit` and `shell` in a write
-task. `execute` is the fixed model interface, not a configurable capability. `ask tools` lists
-the capabilities, where each comes from, and whether it is on:
+ask's own loop gives a subagent `read`, `list`, `grep`, `git`, `fetch` and `search`, plus
+`write`, `edit` and `shell` in a write task. `ask tools` lists them, where each comes from, and whether
+it is on. In [Code Mode](sessions.md#code-mode) the same tools are what a script can call;
+`execute` itself is the interface, not a tool to turn off:
 
 ```sh
 ask tools               # every tool, built-in or from an extension
@@ -153,11 +153,12 @@ only takes read-only tools, so a replacement for `read`, `list`, `grep`, `git`, 
 own.
 
 Callers can also narrow access for one task with the [request's `tools` list](requests.md#start).
-Tool authors can put fields on a tool's result: name them in `structured`, as a type like
+For [Code Mode](sessions.md#code-mode), tool authors can put fields on a tool's result: name them in `structured`, as a type like
 `"{ rows: object[], total: number }"`, and when `run` receives `format: "json"` return JSON
 `{ text, data }` with the text the result prints as and an object holding those fields. Code Mode
 decodes it inside the sandbox. A `paths` field makes the result the array of those paths in a
-script. Keep the default text response for ordinary calls.
+script, and `scripting` is a sentence shown only in the Code Mode catalog. Keep the default
+text response: it is what a model calling the tool directly sees.
 
 ## Installing an extension
 

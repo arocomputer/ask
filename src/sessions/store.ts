@@ -26,6 +26,8 @@ export type Turn = {
   tools?: string[]
   /** OS confinement selected when the turn starts. Missing on older turns means enabled. */
   sandbox?: boolean
+  /** Code Mode selected when the turn starts, so a restart continues the way it began. */
+  codemode?: boolean
   /** Serializes stop/restart transitions independently of the reported restart count. */
   generation?: number
   /** Outcome remains valid even if final Git change reporting fails. */

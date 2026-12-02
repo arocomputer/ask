@@ -1,5 +1,7 @@
-// Code Mode's model-facing spec and broker. Every side effect still goes through the turn's
-// filtered toolset; the disposable child only computes and exchanges bounded JSON frames.
+// Code Mode, the optional interface where the model writes JavaScript over the tools instead of
+// calling them one by one: its model-facing spec and broker. Every side effect still goes
+// through the turn's filtered toolset; the disposable child only computes and exchanges bounded
+// JSON frames. The argument checks and repairs here serve direct calls too.
 import { spawn } from "node:child_process"
 import { dirname, join } from "node:path"
 import { fileURLToPath } from "node:url"
@@ -16,8 +18,8 @@ const inlineLimit = 7500
 const resultLimit = 128 * 1024
 
 /** One machine-readable entry, shared by the inline catalog and discovery. */
-function spec({ name, description, parameters, readonly, structured }: Tool) {
-  return { name, description, parameters, readonly, ...(structured ? { fields: structured } : {}) }
+function spec({ name, description, parameters, readonly, structured, scripting }: Tool) {
+  return { name, description: scripting ? `${description} ${scripting}` : description, parameters, readonly, ...(structured ? { fields: structured } : {}) }
 }
 
 export const execute: ToolSpec = {
@@ -52,12 +54,12 @@ function named(name: string): string {
  * A call's arguments checked against the plain parts of its schema, or why it can't be made:
  * a wrong name or type then costs one error that shows the signature, not a confusing result.
  * What is unambiguous is repaired instead: a bare value for a tool with one required parameter,
- * and digits where a number belongs.
+ * and digits where a number belongs. `as` is how the caller names the tool.
  */
-function checked(tool: Tool, given: Args): Args | string {
+export function checked(tool: Tool, given: Args, as = named(tool.name)): Args | string {
   const schema = tool.parameters
   if (!object(schema) || !object(schema.properties)) return given
-  const takes = `${named(tool.name)} takes ${signature(schema)}`
+  const takes = `${as} takes ${signature(schema)}`
   const required = (Array.isArray(schema.required) ? schema.required : []).filter((name): name is string => typeof name === "string")
   let args = given
   if (Object.keys(args).length === 1 && "" in args && !("" in schema.properties)) {
@@ -94,7 +96,7 @@ export function catalog(tools: Tool[], task = ""): string {
     : tools.some((t) => t.structured) ? " The fields after → are on it too." : ""
   let left = inlineLimit
   const inline = tools.flatMap((tool) => {
-    const entry = `- ${named(tool.name)}(${signature(tool.parameters)})${tool.structured ? ` → ${tool.structured}` : ""}: ${tool.description}`
+    const entry = `- ${named(tool.name)}(${signature(tool.parameters)})${tool.structured ? ` → ${tool.structured}` : ""}: ${tool.description}${tool.scripting ? ` ${tool.scripting}` : ""}`
     const bytes = Buffer.byteLength(entry) + 1
     if (bytes > left) return []
     left -= bytes
@@ -146,28 +148,37 @@ type Frame = { type: "result"; id: number; output: string; data?: object } | { t
 const markup = /(?:\s*<\/[\w:|-]+>)+\s*$/
 
 /**
- * A call's arguments as JSON that parses. Some models leave their tool-call markup on the end
- * or stop before closing the string; the script is still plain, and a provider refuses a
- * history that replays arguments it cannot parse. What can't be recovered is kept under
- * `malformed`, so the model sees what it sent.
+ * The object a call's arguments hold, or undefined when there isn't one. Some models leave
+ * their tool-call markup on the end or stop before closing the string; what they meant is
+ * still plain, so that much is read through.
  */
-export function wellFormed(text: string): string {
-  if (!text.trim()) return "{}"
+export function parsed(text: string): Args | undefined {
+  if (!text.trim()) return {}
   const bare = text.replace(markup, "")
   for (const attempt of [text, bare, bare + '"}', bare + "}"]) {
     try {
       const value: unknown = JSON.parse(attempt)
-      if (object(value)) return attempt === text ? text : JSON.stringify(value)
+      if (object(value)) return value
     } catch {}
   }
-  return JSON.stringify({ malformed: text.slice(0, 4000) })
+}
+
+/**
+ * A call's arguments as JSON that parses, since a provider refuses a history that replays
+ * arguments it cannot parse. What can't be recovered is kept under `malformed`, so the model
+ * sees what it sent.
+ */
+export function wellFormed(text: string): string {
+  const value = parsed(text)
+  if (!value) return JSON.stringify({ malformed: text.slice(0, 4000) })
+  try { if (object(JSON.parse(text))) return text } catch {}
+  return JSON.stringify(value)
 }
 
 /** Execute one script, killing the child and abandoning queued calls on any terminal outcome. */
 export async function runCode(text: string, tools: Tool[], ctx: Context, notice: (step: Notice) => void): Promise<string> {
-  let request: unknown
-  try { request = JSON.parse(wellFormed(text)) } catch {}
-  if (!object(request) || typeof request.code !== "string" || !request.code.trim() || Object.keys(request).length !== 1)
+  const request = parsed(text)
+  if (!request || typeof request.code !== "string" || !request.code.trim() || Object.keys(request).length !== 1)
     return 'error: execute takes one JSON object, {"code": "..."}, with the script as a string'
   if (Buffer.byteLength(request.code) > maxCode) return "error: Code Mode source exceeds 128 KiB"
   // A fenced script is the same script, and so is one with its tool-call markup still attached.

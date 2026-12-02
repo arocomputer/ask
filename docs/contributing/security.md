@@ -14,7 +14,7 @@ can alter binaries, configuration and policy inputs before launch; this is not a
 
 Config-only `"sandbox": false` explicitly removes the task tools' OS boundary. It is recorded per turn.
 Environment filtering remains, but account-readable files and network access are then available.
-Code Mode has a separate, always-on boundary: a capability-only QuickJS/Wasm evaluator in a
+Code Mode, when it is turned on, has a separate boundary that `"sandbox": false` does not remove: a capability-only QuickJS/Wasm evaluator in a
 credential-free child under a narrower OS policy. The parent applies the turn's allowlist and
 records each dispatched action locally. Treat both the engine and the pipe parser as untrusted
 input boundaries; never execute scripts in the provider process or add unfiltered host APIs.

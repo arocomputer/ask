@@ -31,7 +31,7 @@ ask < request.json                         cli.ts reads it; sessions/protocol.ts
   │  worker      launch: a detached `ask __worker FOLDER`, its pid in the lock
   ▼
 ask __worker FOLDER                         sessions/worker.ts, in its own session of the system
-   ├─ loop        provider ⇄ execute, until an answer or a limit; saves model messages
+   ├─ loop        provider ⇄ tools (or execute, in Code Mode), until an answer or a limit; saves model messages
   │    catalog       models.dev: which protocol and endpoint each model uses
   │    responses, chat, anthropic   one client per protocol, over provider.ts
    │    code          child ⇄ broker ⇄ filtered tools; saves nested action summaries locally
@@ -62,8 +62,10 @@ in five lost to a mistake the runtime could absorb or explain.
 Inline entries use compact argument signatures; discovery returns the full JSON Schema.
 For a likely diff review, the catalog adds a short recipe only if Git is permitted.
 This follows the catalog-and-permission split in
-[OpenCode Code Mode](https://opencode.ai/docs/tools/#execute), without a direct-tool fallback or
-an ambient HTTP client in the evaluator.
+[OpenCode Code Mode](https://opencode.ai/docs/tools/#execute), without an ambient HTTP client in
+the evaluator. Code Mode is a setting, off by default (`codemode` in config.json, pinned on
+each turn when it starts): otherwise the loop offers the same filtered tools to the model
+directly. Both paths share the tools, their argument checks, and the repair of malformed calls.
 
 ## Rules the layout keeps
 

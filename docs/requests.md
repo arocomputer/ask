@@ -40,7 +40,7 @@ A task takes:
 | `effort` | Reasoning effort, like `low`, `medium` or `high` |
 | `schema` | A JSON Schema its answer must match |
 | `timeout` | Seconds before it is stopped; default: `timeout` in config.json, else 900 |
-| `tools` | Optional list of capability names allowed in this task. `[]` allows none; omitted uses all otherwise permitted tools. Built-in ask models only. |
+| `tools` | Optional list of tool names allowed in this task. `[]` allows none; omitted uses all otherwise permitted tools. Built-in ask models only. |
 
 For example, `{"prompt":"Fix the typo","write":true,"tools":["read","edit"]}` allows reading and
 editing, not shell or web tools. This list can only narrow access: tools turned off in settings
@@ -89,9 +89,10 @@ Stops sessions. A stopped session can be continued or resumed.
 {"show": "k3f9a2"}
 ```
 
-The session's latest turn, with `steps`: short tool action summaries, including nested Code Mode
-actions like `read src/auth.ts` or `shell`. A recorded start without a result is marked
-`outcome unknown`; check what happened before retrying it.
+The session's latest turn, with `steps`: every tool call it made, like `read src/auth.ts:40` or
+`shell npm test`, and any that failed. In Code Mode the steps are what each script did; one
+recorded as started but never finished is marked `outcome unknown`, so check what happened
+before retrying it.
 
 ## sessions
 
