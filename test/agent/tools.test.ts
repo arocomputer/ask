@@ -136,8 +136,70 @@ describe("tools", () => {
     assert.equal(await all.list.run({ pattern: "src/**/*.ts" }, { dir: dir() }), "src/a.ts\nsrc/deep/b.ts")
   })
 
+  test("list gives paths from the working directory, whatever directory it listed", async () => {
+    const d = dir()
+    assert.equal(await all.list.run({ path: "src" }, { dir: d }), "src/a.ts\nsrc/deep/")
+    assert.deepEqual(JSON.parse(await all.list.run({ path: "src", pattern: "*.ts", format: "json" }, { dir: d })).data, { paths: ["src/a.ts", "src/deep/b.ts"], truncated: false })
+  })
+
+  test("an empty grep says how much it searched and what it left out", async () => {
+    const d = dir()
+    assert.match(await all.grep.run({ pattern: "nowhere-at-all" }, { dir: d }), /^\(no matches in the \d+ files of the working directory\)$/)
+    assert.equal(await all.grep.run({ pattern: "nowhere-at-all", path: "src/deep" }, { dir: d }), "(no matches in 1 file under src/deep; the rest of the working directory was not searched)")
+    assert.equal(await all.grep.run({ pattern: "nowhere-at-all", path: "src/a.ts" }, { dir: d }), "(no matches in src/a.ts)")
+  })
+
+  test("grep searches for the text of a pattern that is not a regular expression, and says so", async () => {
+    const d = dir()
+    writeFileSync(join(d, "calls.ts"), "start(\nstop[\n")
+    assert.match(await all.grep.run({ pattern: "start(|stop[", glob: "calls.ts" }, { dir: d }), /^calls\.ts:1:start\(\ncalls\.ts:2:stop\[\n\[the pattern is not a valid regular expression \(.*\), so each \|-separated part was searched for as plain text\]$/)
+  })
+
   test("grep reports path:line:text, limited by glob", async () => {
     assert.equal(await all.grep.run({ pattern: "two", glob: "*.ts" }, { dir: dir() }), "src/a.ts:2:two\nsrc/deep/b.ts:1:const two = 2")
+  })
+
+  test("a read for Code Mode carries the unnumbered content whole beside the numbered text", async () => {
+    const d = dir()
+    const content = JSON.stringify({ message: "x".repeat(5000) }) + "\n"
+    writeFileSync(join(d, "records"), content + "{}\n")
+    const result = JSON.parse(await all.read.run({ path: "records", limit: 1, format: "json" }, { dir: d }))
+    assert.deepEqual(result.data, { content, startLine: 1, nextLine: 2, clipped: false, binary: false })
+    assert.equal(result.text, `1\t${content.slice(0, 2000)}…\n[1 more lines; continue from line 2]`)
+  })
+
+  test("an oversized structured line is visibly clipped and the next line remains reachable", async () => {
+    const d = dir()
+    writeFileSync(join(d, "records"), "😀".repeat(20000) + "\nnext")
+    const page = JSON.parse(await all.read.run({ path: "records", format: "json" }, { dir: d })).data
+    assert.ok(Buffer.byteLength(JSON.stringify(page.content)) <= 64 * 1024)
+    assert.equal([...page.content].every((character) => character === "😀"), true)
+    assert.deepEqual([page.clipped, page.nextLine], [true, 2])
+    assert.equal(JSON.parse(await all.read.run({ path: "records", line: page.nextLine, format: "json" }, { dir: d })).data.content, "next")
+  })
+
+  test("grep takes (?i) as the flag other regex dialects make it", async () => {
+    assert.equal(await all.grep.run({ pattern: "(?i)CONST TWO", glob: "*.ts" }, { dir: dir() }), "src/deep/b.ts:1:const two = 2")
+    assert.equal(await all.grep.run({ pattern: "nothing|(?i)CONST TWO", glob: "*.ts" }, { dir: dir() }), "src/deep/b.ts:1:const two = 2")
+  })
+
+  test("structured grep separates paths and lines and reports truncation", async () => {
+    const d = dir()
+    writeFileSync(join(d, "notes:today"), "marker: details\n".repeat(201))
+    const result = JSON.parse(await all.grep.run({ path: "notes:today", pattern: "marker", limit: 3, format: "json" }, { dir: d })).data
+    assert.deepEqual(result.matches[0], { path: "notes:today", line: 1, text: "marker: details" })
+    assert.equal(result.matches.length, 3)
+    assert.equal(result.truncated, true)
+  })
+
+  test("structured git leaves a command failure and its output separate", async () => {
+    const d = dir()
+    execFileSync("git", ["init", "-q"], { cwd: d })
+    const result = JSON.parse(await all.git.run({ args: ["show", "HEAD"], format: "json" }, { dir: d })).data
+    assert.equal(result.stdout, "")
+    assert.match(result.stderr, /fatal:/)
+    assert.equal(typeof result.exitCode, "number")
+    assert.notEqual(result.exitCode, 0)
   })
 
   test("grep skips symlinks to outside files and environment files", async () => {
@@ -243,6 +305,29 @@ describe("git", () => {
     await git.run({ args: ["status"] }, { dir })
     await git.run({ args: ["log", "-p", "-1"] }, { dir })
     assert.ok(!existsSync(join(dir, "pwned")))
+  })
+
+  test("looks around a repository, with branch and tag held to listing and nothing able to start a program", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "ask-git-"))
+    const run = (...args: string[]) => execFileSync("git", args, { cwd: dir, encoding: "utf8", env: { ...process.env, GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@t", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@t" } })
+    run("init", "-q", "-b", "main")
+    writeFileSync(join(dir, "a.txt"), "needle here\n")
+    run("add", ".")
+    run("commit", "-qm", "start")
+    assert.equal(await git.run({ args: ["ls-files"] }, { dir }), "a.txt\n")
+    assert.equal(await git.run({ args: ["grep", "-n", "needle"] }, { dir }), "a.txt:1:needle here\n")
+    assert.equal(await git.run({ args: ["grep", "-c", "needle"] }, { dir }), "a.txt:1\n")
+    assert.equal(await git.run({ args: ["grep", "absent"] }, { dir }), "(no matches)")
+    assert.equal(await git.run({ args: ["branch", "--show-current"] }, { dir }), "main\n")
+    assert.match(await git.run({ args: ["branch", "-a"] }, { dir }), /^\* main\n$/)
+    // A bare name would create a branch; under --list it is a pattern that matches nothing.
+    await git.run({ args: ["branch", "planted"] }, { dir })
+    await git.run({ args: ["tag", "planted"] }, { dir })
+    assert.equal(run("branch", "--list") + run("tag", "--list"), "* main\n")
+    for (const args of [["branch", "-D", "main"], ["branch", "-m", "other"], ["branch", "-c", "main", "copy"], ["branch", "-C", "main", "copy"], ["branch", "--show-current", "planted"], ["tag", "-d", "v1"], ["tag", "-a", "v1", "-m", "x"]])
+      await assert.rejects(git.run({ args }, { dir }), /only lists here/)
+    for (const args of [["grep", "-Oless", "needle"], ["grep", "--open-files-in-pager=less", "needle"], ["cat-file", "--filters", "HEAD:a.txt"], ["cat-file", "--textconv", "HEAD:a.txt"]])
+      await assert.rejects(git.run({ args }, { dir }), /isn't allowed/)
   })
 
   test("takes only read-only commands, and nothing that reads outside the repository or writes a file", async () => {

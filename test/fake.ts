@@ -22,6 +22,12 @@ export type Reply = {
   when?: string
 }
 
+/** A Code Mode script, as the execute call a live model would make. */
+export const code = (source: string) => ({ name: "execute", args: { code: source } })
+
+/** One direct tool call. */
+export const use = (name: string, args: object = {}) => ({ name, args })
+
 /** `requests` holds each request's body; `headers` the matching request headers. */
 export type Fake = { url: string; requests: any[]; headers: Record<string, string | string[] | undefined>[]; close(): Promise<void> }
 
