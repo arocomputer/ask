@@ -36,6 +36,13 @@ export type Tool = ToolSpec & {
   structured?: string
   /** What only a script needs to know, shown after the description in the Code Mode catalog. */
   scripting?: string
+  /**
+   * Parameters only scripts are offered, by name, each a JSON Schema: `run` takes them, but a
+   * model calling the tool directly isn't shown them. `read` keeps its `limit` here because a
+   * script reads a window to compute with, while a model given the knob crept through files a
+   * few lines a call.
+   */
+  scripted?: Record<string, object>
   run(args: Args, ctx: Context): Promise<string>
 }
 
@@ -169,11 +176,11 @@ const read: Tool = {
     {
       path: { type: "string", description: "File path, relative to the working directory" },
       line: { type: "integer", description: "1-based line to start from" },
-      limit: { type: "integer", description: `Maximum lines to read (1–${lineLimit})` },
     },
     ["path"],
   ),
   readonly: true,
+  scripted: { limit: { type: "integer", description: `Maximum lines to read (1–${lineLimit})` } },
   structured: "{ content: string, startLine: number, nextLine: number | null, clipped: boolean, binary: boolean }",
   async run(args, { dir }) {
     const path = await resolve(dir, str(args, "path"))

@@ -111,6 +111,8 @@ export async function run(o: RunOptions): Promise<RunResult> {
     return r
   }
   const maxSteps = o.maxSteps ?? 100
+  // The last step's calls and what they returned, to notice a model going round in a circle.
+  let last = { calls: "", outputs: [] as string[], repeats: 0 }
   let compactions = 0
   let measured = 0
   let measuredLength = 0
@@ -199,14 +201,26 @@ export async function run(o: RunOptions): Promise<RunResult> {
     // a script can reach them all, every tool there is.
     const reads = o.code ? tools.every((t) => t.readonly) : asked.every((a) => tools.find((t) => t.name === a.name)?.readonly)
     const together = calls.length > 1 && reads ? await Promise.all(calls.map(one)) : undefined
-    for (const [n, c] of calls.entries()) {
-      if (o.signal?.aborted) return end({ error: { message: "stopped" } }, step)
-      const output = together ? together[n] : await one(c, n)
+    const keep = (c: (typeof calls)[number], output: string) => {
       const result: Message = { role: "tool", id: c.id, name: c.name, output }
       messages.push(result)
       context.push(result)
       update()
     }
+    const outputs: string[] = []
+    for (const [n, c] of calls.entries()) {
+      if (o.signal?.aborted) return end({ error: { message: "stopped" } }, step)
+      outputs.push(together ? together[n] : await one(c, n))
+      // What may have changed something is recorded as soon as it returns.
+      if (!reads) keep(c, outputs[n])
+    }
+    // Reading the same thing again and getting the same thing back is not progress: say so in
+    // place of the result, and stop a turn that keeps doing it rather than run to the step limit.
+    const same = reads && JSON.stringify(asked) === last.calls && outputs.every((output, n) => output === last.outputs[n])
+    last = { calls: reads ? JSON.stringify(asked) : "", outputs, repeats: same ? last.repeats + 1 : 0 }
+    if (reads) for (const [n, c] of calls.entries()) keep(c, same ? repeated : outputs[n])
+    if (last.repeats >= maxRepeats)
+      return end({ error: { message: `made the same call ${maxRepeats + 1} times in a row and got nowhere`, hint: "continue the session to ask again, or use another model" } }, step)
   }
   return end({ error: { message: `hit the ${maxSteps}-step limit without answering`, hint: "continue the session to let it go on, or split the task" } }, maxSteps)
 }
@@ -239,6 +253,9 @@ function direct(name: string, args: string, tools: Tool[]): string {
   const code = `return await tools[${JSON.stringify(tool.name)}](${JSON.stringify(given)})`
   return `error: ${tool.name} is not callable directly. Call execute with this code instead: ${code.length > 2000 ? code.slice(0, 2000) + "…" : code}`
 }
+
+const repeated = "(the same call as in the last step, with the same result: it is above. To see something else, change the arguments, such as line to start further into a file; otherwise answer with what you have.)"
+const maxRepeats = 5
 
 const cut = "error: this call was interrupted before it finished, so its result is unknown. If it could have changed something, check whether it took effect before running it again."
 

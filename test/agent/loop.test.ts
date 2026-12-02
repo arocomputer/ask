@@ -390,14 +390,14 @@ describe("loop", () => {
 
   test("a wrong argument is an error that shows the signature, and digits in a string still count", async () => {
     const r = await run({
-      provider: { complete: async () => ({ message: { role: "assistant", text: "", calls: [{ id: "a", name: "read", arguments: '{"path":"port.txt","offset":3}' }, { id: "b", name: "read", arguments: '{"path":"port.txt","limit":"1"}' }] }, usage: { input: 0, output: 0, cached: 0 } }) },
+      provider: { complete: async () => ({ message: { role: "assistant", text: "", calls: [{ id: "a", name: "read", arguments: '{"path":"port.txt","offset":3}' }, { id: "b", name: "read", arguments: '{"path":"port.txt","line":"1"}' }] }, usage: { input: 0, output: 0, cached: 0 } }) },
       model: "m",
       dir: project(),
       prompt: "Go",
       maxSteps: 1,
     })
     assert.deepEqual(r.messages.slice(-2).map((m) => (m as { output: string }).output), [
-      'error: unknown argument "offset"; read takes {path: string, line?: integer, limit?: integer}',
+      'error: unknown argument "offset"; read takes {path: string, line?: integer}',
       "1\tservice-alpha listens on 7341\n",
     ])
   })
@@ -454,6 +454,20 @@ describe("loop", () => {
     })
     assert.equal((script.messages.at(-1) as { output: string }).output, "2")
     assert.equal((script.messages.at(-2) as { calls: { arguments: string }[] }).calls[0].arguments, '{"code":"return 1 + 1;\\n"}')
+  })
+
+  test("a model that repeats a read is told so, and one that keeps on is stopped", async () => {
+    let requests = 0
+    const r = await run({
+      provider: { complete: async () => ({ message: { role: "assistant", text: "", calls: [{ id: `c${++requests}`, name: "read", arguments: '{"path":"port.txt"}' }] }, usage: { input: 0, output: 0, cached: 0 } }) },
+      model: "m",
+      dir: project(),
+      prompt: "Go",
+    })
+    const outputs = r.messages.filter((m) => m.role === "tool").map((m) => m.output)
+    assert.equal(outputs[0], "1\tservice-alpha listens on 7341\n")
+    assert.match(outputs[1], /^\(the same call as in the last step, with the same result/)
+    assert.deepEqual([requests, r.steps, r.error?.message], [6, 6, "made the same call 6 times in a row and got nowhere"])
   })
 
   test("a reply cut off at the output limit is a failure, not an answer", async () => {

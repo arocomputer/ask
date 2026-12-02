@@ -23,12 +23,13 @@
 - Better tools, with or without Code Mode. `grep` takes `(?i)`, searches for the text of a
   pattern that is not a regular expression instead of failing, takes a `limit`, and when it
   finds nothing says how many files it searched and what a narrower search left out. `list`
-  gives paths from the working directory, so each can go straight to `read`, and `read` takes
-  a `limit`. A call with an unknown or mistyped argument fails with the tool's signature
+  gives paths from the working directory, so each can go straight to `read`. A call with an unknown or mistyped argument fails with the tool's signature
   instead of being half-understood, and digits sent as a string count as a number. Arguments a
   model cut off or left markup on are repaired before they run and before they are replayed to
   the provider, and a call with an empty or malformed tool name is replayed under a name the
-  provider accepts. The `git` tool also runs `grep`, `ls-files`, `ls-tree`, `rev-parse`, `rev-list`,
+  provider accepts. A model that repeats a read-only call and gets the same result is told
+  so instead of shown it again, and six in a row end the turn rather than run to the step
+  limit. The `git` tool also runs `grep`, `ls-files`, `ls-tree`, `rev-parse`, `rev-list`,
   `merge-base` and `cat-file`, and `branch` and `tag` to list; it still runs nothing that
   changes the repository or starts a program.
 

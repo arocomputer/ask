@@ -17,6 +17,13 @@ const wall = 620_000 // Leave room for a shell call using its existing ten-minut
 const inlineLimit = 7500
 const resultLimit = 128 * 1024
 
+/** A tool as a script calls it: with the parameters only scripts are offered. */
+function scripted(tool: Tool): Tool {
+  const schema = tool.parameters
+  if (!tool.scripted || !object(schema) || !object(schema.properties)) return tool
+  return { ...tool, parameters: { ...schema, properties: { ...schema.properties, ...tool.scripted } } }
+}
+
 /** One machine-readable entry, shared by the inline catalog and discovery. */
 function spec({ name, description, parameters, readonly, structured, scripting }: Tool) {
   return { name, description: scripting ? `${description} ${scripting}` : description, parameters, readonly, ...(structured ? { fields: structured } : {}) }
@@ -87,7 +94,8 @@ export function checked(tool: Tool, given: Args, as = named(tool.name)): Args | 
 }
 
 /** The actual turn capabilities, rendered from the same schemas used to define them. */
-export function catalog(tools: Tool[], task = ""): string {
+export function catalog(all: Tool[], task = ""): string {
+  const tools = all.map(scripted)
   const example = tools.some((t) => t.name === "read")
     ? 'return await tools.read({ path: "README.md", limit: 8 });'
     : "return [1, 2, 3].reduce((sum, n) => sum + n, 0);"
@@ -197,7 +205,7 @@ export async function runCode(text: string, tools: Tool[], ctx: Context, notice:
       const stop = new AbortController()
       const queue: Call[] = []
       const active = new Map<number, { readonly: boolean; done: Promise<void> }>()
-      const allowed = new Map(tools.map((t) => [t.name, t]))
+      const allowed = new Map(tools.map((t) => [t.name, scripted(t)]))
       let last = 0
       let wrote = false
       let error = ""
@@ -283,7 +291,7 @@ export async function runCode(text: string, tools: Tool[], ctx: Context, notice:
             last = m.id as number
             if (last > maxCalls) throw new Error(`Code Mode allows at most ${maxCalls} nested calls`)
             if (m.name === null) {
-              send(child.stdin, { type: "result", id: last, value: discover(tools, m.args) })
+              send(child.stdin, { type: "result", id: last, value: discover([...allowed.values()], m.args) })
               continue
             }
             const tool = allowed.get(m.name)
