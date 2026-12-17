@@ -84,7 +84,7 @@ own loop from one turn to the next. Extensions add more harnesses, or tools.
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/arocomputer/ask/main/install.sh | sh     # macOS and Linux
-brew tap arocomputer/ask https://github.com/arocomputer/ask && brew install ask
+brew install arocomputer/tap/ask
 npm install -g @arocomputer/ask                                                      # Node 24 or newer
 ```
 
