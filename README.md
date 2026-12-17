@@ -74,7 +74,7 @@ own loop from one turn to the next. Extensions add more harnesses, or tools.
     </td>
     <td width="33%" valign="top">
       <b>Small</b><br>
-      TypeScript with no runtime dependencies, on Node 24 or Bun. No daemon, no configuration
+      TypeScript with one runtime dependency (`@arocomputer/ai`), on Node 24 or Bun. No daemon, no configuration
       beyond a model and its key.
     </td>
   </tr>

@@ -9,7 +9,7 @@ import { mkdirSync, readdirSync, rmSync, statSync } from "node:fs"
 import { join } from "node:path"
 import { readJSON, writeJSON, type Home } from "../base/home.ts"
 import type { Failure } from "../agent/loop.ts"
-import type { Message, Usage } from "../providers/stream.ts"
+import type { Message, Usage } from "../providers/client.ts"
 
 export type State = "running" | "retrying" | "succeeded" | "failed" | "stopped"
 

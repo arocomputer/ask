@@ -3,7 +3,7 @@
 // everything visible: `onUpdate` hears it after every model turn and every tool result, so a
 // caller can save it and show progress from it.
 
-import { overflowed, ProviderError, type Message, type Provider, type Usage } from "../providers/stream.ts"
+import { overflowed, ProviderError, type Message, type Provider, type Usage } from "../providers/client.ts"
 import { createHash } from "node:crypto"
 import { instructions } from "./system.ts"
 import type { Sandbox } from "../sandbox/confine.ts"

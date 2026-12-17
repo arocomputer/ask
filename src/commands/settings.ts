@@ -3,13 +3,13 @@
 
 import { spawn } from "node:child_process"
 import { randomUUID } from "node:crypto"
-import { cheapest, connect, find, harnessMarker, providers, usable, type Catalog, type Model } from "../providers/catalog.ts"
+import { cheapest, find, harnessMarker, providers, usable, type Catalog, type Model } from "../providers/catalog.ts"
 import { readJSON, writeJSON, type Auth, type Config, type Home } from "../base/home.ts"
 import { catalog, credential } from "../sessions/models.ts"
 import { account, begin, CallbackError, remote, signOut, signedIn, tunnel, usagePage } from "../providers/chatgpt.ts"
 import { harness, settings } from "../harnesses/extensions.ts"
 import { Back, confirm, input, interactive, line, multi, secret, select } from "../base/input.ts"
-import { ProviderError, type Key } from "../providers/stream.ts"
+import { connect, ProviderError, type Key } from "../providers/client.ts"
 import { baseURL as customBaseURL, entry as customEntry, id as customID, modelIDs as customModelIDs } from "../providers/custom.ts"
 import { heading, spinner, style, text } from "../base/term.ts"
 import { positional } from "./command.ts"
@@ -258,11 +258,6 @@ async function signIn(h: Home): Promise<boolean> {
       try {
         const a = await attempt.finish(address)
         sp.stop()
-        if (!a.scopes?.includes("chatgpt.tokens.use.direct")) {
-          say(`${st.bold("not connected")}  ChatGPT plan use wasn't allowed.`)
-          say(st.gray("Connect ChatGPT again and allow plan access, or choose a provider with an API key."))
-          return false
-        }
         say(`Connected to ChatGPT${a.email ? ` as ${a.email}` : ""}`)
         if (first) say(st.gray(`Usage settings  ${usagePage}`))
         return true

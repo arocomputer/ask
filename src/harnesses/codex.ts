@@ -18,7 +18,7 @@ import { mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { basename, delimiter, dirname, isAbsolute, join, relative, sep } from "node:path"
 import { before, environment, execute, failure, home, locate, tidy, type Harness, type Outcome, type Run, type Settings } from "./harness.ts"
-import type { Message, Usage } from "../providers/stream.ts"
+import type { Message, Usage } from "../providers/client.ts"
 import { framing } from "../agent/system.ts"
 
 const install = "https://developers.openai.com/codex/cli"

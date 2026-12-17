@@ -1,13 +1,13 @@
 # ask
 
 Hands tasks to subagents. Agents send JSON requests on stdin; people run a few commands. ask runs
-its own agent loop against model providers. TypeScript with no runtime dependencies, on Node 24
+its own agent loop against model providers. TypeScript with one runtime dependency (`@arocomputer/ai`), on Node 24
 or Bun.
 
 ## Commands
 
 ```sh
-bun install                              # once: TypeScript and Node's types, for development
+bun install --frozen-lockfile            # install the pinned client and development tools
 npm run check                            # the typecheck
 npm test                                 # every test, under Node and then Bun
 node --test test/cli.test.ts             # one area; --test-name-pattern="..." for one behavior
@@ -20,27 +20,32 @@ bun src/cli.ts doctor                    # run this checkout (node src/cli.ts wo
 
 ## Where things live
 
-- `src/`: the engine in layers, lowest first: `base/`, `providers/`, `sandbox/`, `agent/`,
-  `harnesses/`, `sessions/`, `commands/`; a file imports only from its own layer and below.
-  `src/cli.ts` is the command, `src/sessions/protocol.ts` the agent interface. The map is in
-  [docs/contributing/architecture.md](docs/contributing/architecture.md).
-- `native/sandbox.c`: the Linux sandbox helper, the only C; its design is
-  [docs/contributing/sandbox.md](docs/contributing/sandbox.md).
-- `test/`: mirrors `src/`, tests against a fake provider (`test/fake.ts`); `cli.test.ts` runs
-  the real command and its detached workers.
-- `bench/`: `bun bench/run.ts list` shows the suites for subagents, caller delegation,
-  compaction, extraction and sandbox overhead. A change to prompts, tools or the skill ships when it
-  does at least as well. It spends quota, so `npm test` never runs it.
-- `docs/`: user docs. `docs/contributing/` is for people working on ask.
-- `.github/release/`: packaging with Bun, the Homebrew formula, cutting a release
-  ([docs/contributing/releases.md](docs/contributing/releases.md)). `.github/brand/`: the logo.
+| Task | Start here |
+| --- | --- |
+| Handle CLI commands | `src/cli.ts` and `src/commands/` |
+| Change the JSON interface | `src/sessions/protocol.ts` |
+| Resolve a model | `src/providers/catalog.ts` and `src/sessions/models.ts` |
+| Open a provider connection | `src/providers/client.ts` |
+| Run a model turn | `src/agent/loop.ts` and `src/agent/tools.ts` |
+| Run a separate coding agent | `src/harnesses/` |
+| Change Linux confinement | `native/sandbox.c` and [sandbox design](docs/contributing/sandbox.md) |
+| Exercise a command or provider | `test/cli.test.ts` and `test/fake.ts` |
+| Package a release | `.github/release/` and [release guide](docs/contributing/releases.md) |
+
+The [architecture guide](docs/contributing/architecture.md) maps import layers.
+`test/` mirrors `src/`. A file can import from its own layer and those below it.
+User guides live in `docs/` and contributor guides in `docs/contributing/`.
+
+Run `bun bench/run.ts list` to see the benchmark suites. Compare performance
+before shipping changes to prompts, tools or the delegation skill. Benchmarks
+spend quota and run separately from `npm test`.
 
 ## Conventions
 
-- Fewest moving parts. No runtime dependencies, no daemon, no configuration beyond what a change
+- Fewest moving parts. One shared provider dependency, no daemon, no configuration beyond what a change
   needs.
 - One word per file and folder; `.test` is the only suffix.
-- The engine imports only Node's built-ins and its own files. It ships two harnesses, Claude
+- Only provider modules may import `@arocomputer/ai`. Other engine code imports Node built-ins and local modules. It ships two harnesses, Claude
   Code and Codex, and how each is run lives in its own file (`src/harnesses/claude.ts`, `src/harnesses/codex.ts`);
   other agents come as extensions. `test/rules.test.ts` checks these.
 - Grow by need: a new tool, request field or setting only when a real use needs it. New request
@@ -55,3 +60,10 @@ bun src/cli.ts doctor                    # run this checkout (node src/cli.ts wo
 - Never choose a version number or release on your own. Before running
   `.github/release/release.sh`, in either step, or pushing a tag, ask the owner which version to
   release and wait for their go-ahead. Suggest a number if you like, but the owner decides.
+
+## Skills
+
+Run [decomment](.agents/skills/decomment/SKILL.md) explicitly before review to
+trim the diff's comments and check the code behind them. Use `/decomment` in
+Claude Code or `$decomment` in Codex. Edit skills in `.agents/skills/`.
+`.claude/skills` links there and `CLAUDE.md` links to this file.

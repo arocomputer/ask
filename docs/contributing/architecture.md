@@ -1,6 +1,6 @@
 # Architecture
 
-ask is TypeScript with no runtime dependencies, on Node 24 or Bun. It turns a JSON request into
+ask is TypeScript with one runtime dependency (`@arocomputer/ai`), on Node 24 or Bun. It turns a JSON request into
 sessions, runs each turn in a detached worker, and records what happened. The worker runs ask's
 own agent loop against a model provider.
 
@@ -10,7 +10,7 @@ which `test/rules.test.ts` checks. `test/` mirrors `src/`, one file per area.
 | Layer | Holds |
 | --- | --- |
 | `base/` | Nothing particular to ask: `home` (the folder, its files and their shapes), `term`, `input`, `git`, `version` |
-| `providers/` | Reaching models: `catalog` (models.dev), `stream` (the transcript format, server-sent events, errors, retries), `responses`, `chat`, `anthropic` (one client per protocol), `chatgpt` (the ChatGPT sign-in) |
+| `providers/` | Model selection and cache (`catalog`), model connections and retries (`client`), private ChatGPT account storage and locking (`chatgpt`). Aro AI handles protocols and OAuth exchanges. |
 | `sandbox/` | Confining tools: `policy` (what they may touch), `linux` (ask.sandbox and bubblewrap), `macos` (Seatbelt), `address` (public-address checks), `confine` (per-turn execution) |
 | `agent/` | ask's own loop: `loop`, `tools`, `fetch`, `search` (ask's own web search: DuckDuckGo, its lite page, Mwmbl, Wikipedia), `system` (the prompt), `steps` (a turn's steps in a few words) |
 | `harnesses/` | Other agents: `harness` (the contract, running a CLI, history handoff, loading extensions), `claude`, `codex`, `extensions` (what is on, the calling conversation), `skill` |
@@ -33,7 +33,7 @@ ask < request.json                         cli.ts reads it; sessions/protocol.ts
 ask __worker FOLDER                         sessions/worker.ts, in its own session of the system
   ├─ loop        provider ⇄ tools, until an answer or a limit; saves after every step
   │    catalog       models.dev: which protocol and endpoint each model uses
-  │    responses, chat, anthropic   one client per protocol, over stream.ts
+  │    @arocomputer/ai   Responses, Chat Completions and Messages clients
   │    tools         read, list, grep, fetch, search; write, edit, shell in a write turn
   │    sandbox       tools and commands: ask.sandbox/bubblewrap or Seatbelt
   │    system        the system prompt and the project's AGENTS.md
@@ -55,9 +55,8 @@ death, so a restarted write turn reports changes made before the crash too.
 
 [`test/rules.test.ts`](../../test/rules.test.ts) checks these on every change:
 
-- **No runtime dependencies.** `package.json` lists only development tools.
-- **Only Node's built-ins.** The engine imports `node:` modules and its own files, and nothing
-  that is particular to Bun, so it runs on both.
+- **One runtime dependency.** Only the provider layer imports `@arocomputer/ai`.
+  The rest of the engine imports Node built-ins and local modules.
 - **Each harness in one place.** ask ships two harnesses, Claude Code and Codex, and how each
   is run (its command-line flags) lives in its own file, `claude.ts` or `codex.ts`. No other
   coding agent is named; more come as extensions.

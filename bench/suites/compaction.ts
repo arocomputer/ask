@@ -1,7 +1,7 @@
 // Measures whether a real model's checkpoint carries task-critical facts into its continuation.
 import { join } from "node:path"
 import { parseArgs } from "node:util"
-import type { Message, Provider } from "../../src/providers/stream.ts"
+import type { Message, Provider } from "../../src/providers/client.ts"
 import type { RunResult } from "../../src/agent/loop.ts"
 import type { Suite } from "../suite.ts"
 
@@ -25,7 +25,7 @@ export const suite: Suite = {
       async run(ctx) {
         const from = (file: string) => import(join(ctx.checkout, "src", file))
         const { home } = await from("base/home.ts"), { run } = await from("agent/loop.ts")
-        const { connect } = await from("providers/catalog.ts"), { ProviderError } = await from("providers/stream.ts")
+        const { connect, ProviderError } = await from("index.ts")
         const { resolve } = await from("sessions/models.ts")
         const target = await resolve(home(ctx.env.ASK_HOME), model)
         if (target.model.protocol === "harness") throw new Error("choose an API provider/model, not a harness")

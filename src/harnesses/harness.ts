@@ -13,7 +13,7 @@ import { delimiter, join } from "node:path"
 import { pathToFileURL } from "node:url"
 import type { Catalog } from "../providers/catalog.ts"
 import type { Failure } from "../agent/loop.ts"
-import type { Message, Usage } from "../providers/stream.ts"
+import type { Message, Usage } from "../providers/client.ts"
 import type { Tool } from "../agent/tools.ts"
 
 export type { Settings } from "../base/home.ts"

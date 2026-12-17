@@ -3,7 +3,7 @@
 
 import { createServer } from "node:http"
 import type { AddressInfo } from "node:net"
-import type { Protocol } from "../src/providers/stream.ts"
+import type { Protocol } from "../src/providers/catalog.ts"
 
 /**
  * One model turn to play back: text, tool calls, or an HTTP error. A reply with `when` answers a

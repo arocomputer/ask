@@ -22,7 +22,7 @@ import { spawnSync } from "node:child_process"
 import { randomUUID } from "node:crypto"
 import { isAbsolute, join, relative } from "node:path"
 import { before, environment, execute, failure, home, locate, tidy, which, type Harness, type Outcome, type Run, type Settings } from "./harness.ts"
-import type { Message, Usage } from "../providers/stream.ts"
+import type { Message, Usage } from "../providers/client.ts"
 import { framing } from "../agent/system.ts"
 
 const install = "https://code.claude.com/docs/en/setup"
