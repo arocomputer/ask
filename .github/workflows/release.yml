@@ -7,7 +7,7 @@ name: Release
 # pre-release, which the formula and "latest" leave alone. A dry run builds and verifies everything
 # for the commit without tagging or publishing.
 #
-# Tagging and the formula run as thearobot, with BOT_TOKEN from the automations environment, which
+# Tagging and the formula run as thearobot, with BOT_TOKEN from the Automations environment, which
 # only main can use. Its tag push starts this workflow again, which a tag pushed with the job's own
 # token would not.
 on:
@@ -38,7 +38,7 @@ concurrency:
 
 jobs:
   tag:
-    environment: automations
+    environment: Automations
     if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     permissions:
@@ -184,7 +184,7 @@ jobs:
   formula:
     needs: release
     runs-on: ubuntu-latest
-    environment: automations
+    environment: Automations
     concurrency:
       group: homebrew-formula
       cancel-in-progress: false

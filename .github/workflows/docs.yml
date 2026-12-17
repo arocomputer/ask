@@ -4,7 +4,7 @@
 # the site's CI passes; no one reviews the site's side. Its hourly run catches
 # anything this misses.
 #
-# BOT_TOKEN is thearobot's token, in the automations environment that only main
+# BOT_TOKEN is thearobot's token, in the Automations environment that only main
 # can use. Sending the signal is all it does here.
 name: Publish docs
 
@@ -21,7 +21,7 @@ jobs:
   publish:
     runs-on: ubuntu-latest
     timeout-minutes: 5
-    environment: automations
+    environment: Automations
     steps:
       - uses: arocomputer/actions/docs@602b09a319731ddc01ffd7ee0a4b16922ccd44c0 # main
         with:

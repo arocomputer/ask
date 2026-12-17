@@ -43,7 +43,7 @@ rehearse a release or to check that the pipeline still works.
 
 `.github/workflows/release.yml` creates the tag after checking main, the changelog, and CI. The
 tag starts the build and publication jobs. Tagging and the formula run as `thearobot`, Aro's
-machine account, with `BOT_TOKEN` from the `automations` environment, which only main can use;
+machine account, with `BOT_TOKEN` from the `Automations` environment, which only main can use;
 a tag pushed with the workflow's own token would not start the release.
 
 1. **check**: the stable tag is on main, its exact commit passed main push CI, and
