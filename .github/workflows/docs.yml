@@ -23,7 +23,6 @@ jobs:
     timeout-minutes: 5
     environment: automations
     steps:
-      - name: Ask the site to sync
-        env:
-          GH_TOKEN: ${{ secrets.BOT_TOKEN }}
-        run: gh api repos/arocomputer/www/dispatches -f event_type=docs
+      - uses: arocomputer/actions/docs@602b09a319731ddc01ffd7ee0a4b16922ccd44c0 # main
+        with:
+          token: ${{ secrets.BOT_TOKEN }}
