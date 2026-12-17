@@ -78,6 +78,14 @@ function restore(messages: Message[], saved?: Checkpoint): Message[] {
 
 const elided = "[output elided to fit the context window; verify the current state before repeating any action]"
 
+function accumulate(total: Usage, part: Usage, known?: boolean) {
+  total.input += part.input
+  total.output += part.output
+  total.cached += part.cached
+  if (part.cacheWrite) total.cacheWrite = (total.cacheWrite ?? 0) + part.cacheWrite
+  if (part.partial || known === false) total.partial = true
+}
+
 export async function run(o: RunOptions): Promise<RunResult> {
   const earlier = interrupted(o.messages ?? [])
   const messages: Message[] = o.prompt === undefined ? earlier : [...earlier, { role: "user", text: o.prompt }]
@@ -94,9 +102,7 @@ export async function run(o: RunOptions): Promise<RunResult> {
       }
     : undefined
   function add<T extends { usage: Usage }>(r: T): T {
-    usage.input += r.usage.input
-    usage.output += r.usage.output
-    usage.cached += r.usage.cached
+    accumulate(usage, r.usage)
     return r
   }
   const maxSteps = o.maxSteps ?? 100
@@ -157,16 +163,19 @@ export async function run(o: RunOptions): Promise<RunResult> {
       return end({ error: describe(err) }, step)
     }
     compactions = 0
-    measured = res.usage.input
+    measured = res.usageKnown === false ? 0 : res.usage.input
     measuredLength = JSON.stringify(context).length
     messages.push(res.message)
     context.push(res.message)
-    usage.input += res.usage.input
-    usage.output += res.usage.output
-    usage.cached += res.usage.cached
+    accumulate(usage, res.usage, res.usageKnown)
     update()
-    if (res.incomplete)
-      return end({ error: { message: `the model stopped early (${res.incomplete})`, hint: "ask for less in one step, or use a model with more output room" } }, step)
+    if (o.signal?.aborted) return end({ error: { message: "stopped" } }, step)
+    if (res.outcome === "refused")
+      return end({ error: { message: "the model declined the request" } }, step)
+    if (res.outcome === "paused")
+      return end({ error: { message: "the model paused before answering", hint: "continue the session to resume" } }, step)
+    if (res.incomplete || res.outcome === "truncated")
+      return end({ error: { message: `the model stopped early (${res.incomplete ?? "truncated"})`, hint: "ask for less in one step, or use a model with more output room" } }, step)
     const calls = res.message.calls
     if (!calls.length) {
       const answer = res.message.text.trim()
@@ -215,9 +224,7 @@ async function compact(o: RunOptions, context: Message[], usage: Usage): Promise
       if (!overflowed(err) || !elide(history)) throw err
     }
   }
-  usage.input += result.usage.input
-  usage.output += result.usage.output
-  usage.cached += result.usage.cached
+  accumulate(usage, result.usage, result.usageKnown)
   const summary = result.message.text.trim()
   if (result.incomplete || result.message.calls.length || !summary) throw new Error("the model did not produce a complete checkpoint")
   const reduced: Message[] = [{ role: "user", text: `<conversation-checkpoint>\n${summary}\n</conversation-checkpoint>` }, ...tail]

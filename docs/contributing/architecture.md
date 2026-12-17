@@ -22,6 +22,14 @@ which `test/rules.test.ts` checks. `test/` mirrors `src/`, one file per area.
 `native/build/` (from source in a checkout, by `zig cc` for releases). The sandbox's design is
 [sandbox.md](sandbox.md).
 
+## Model replies
+
+Aro AI validates the full provider batch before returning calls. Ask checks
+cancellation again after recording a reply, before starting parallel tools.
+Refusals, pauses and truncations end the turn without tool dispatch. A
+missing token count marks the aggregate partial, including during compaction
+and page extraction. `ask show` labels this instead of displaying a zero.
+
 ## How a turn goes
 
 ```text

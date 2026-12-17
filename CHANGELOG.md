@@ -21,6 +21,10 @@ Shared model clients
 
 - Ask uses Aro AI for streamed requests and ChatGPT sign-in. Existing settings and accounts stay in Ask.
 
+### Fixed
+
+- Ask stops before running tools on broken streams or duplicate call IDs. It reports refusals and pauses separately and flags incomplete token counts in `ask show`.
+
 ## v0.1.0 · 2026-12-17
 
 The first release
