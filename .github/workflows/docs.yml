@@ -23,6 +23,6 @@ jobs:
     timeout-minutes: 5
     environment: Automations
     steps:
-      - uses: arocomputer/actions/docs@602b09a319731ddc01ffd7ee0a4b16922ccd44c0 # main
+      - uses: arocomputer/actions/docs@14ff3b4e8358b05582c0a540bcf21d06e5ce393f # v1.1.0
         with:
           token: ${{ secrets.BOT_TOKEN }}

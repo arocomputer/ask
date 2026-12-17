@@ -115,7 +115,7 @@ jobs:
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           no-cache: true
-      - uses: arocomputer/actions/release/check@602b09a319731ddc01ffd7ee0a4b16922ccd44c0 # main
+      - uses: arocomputer/actions/release/check@14ff3b4e8358b05582c0a540bcf21d06e5ce393f # v1.1.0
         with:
           tag: ${{ github.ref_name }}
           token: ${{ github.token }}
@@ -168,10 +168,10 @@ jobs:
             dist/*.tar.gz
             dist/checksums.txt
       - id: notes
-        uses: arocomputer/actions/release/notes@602b09a319731ddc01ffd7ee0a4b16922ccd44c0 # main
+        uses: arocomputer/actions/release/notes@14ff3b4e8358b05582c0a540bcf21d06e5ce393f # v1.1.0
         with:
           tag: ${{ github.ref_name }}
-      - uses: arocomputer/actions/release/publish@602b09a319731ddc01ffd7ee0a4b16922ccd44c0 # main
+      - uses: arocomputer/actions/release/publish@14ff3b4e8358b05582c0a540bcf21d06e5ce393f # v1.1.0
         with:
           tag: ${{ github.ref_name }}
           files: |
@@ -199,7 +199,7 @@ jobs:
         run: |
           gh release download "$TAG" -R "$GITHUB_REPOSITORY" -p checksums.txt -O "$RUNNER_TEMP/checksums.txt"
           .github/release/formula.sh "$TAG" "$RUNNER_TEMP/checksums.txt" > "$RUNNER_TEMP/ask.rb"
-      - uses: arocomputer/actions/release/formula@602b09a319731ddc01ffd7ee0a4b16922ccd44c0 # main
+      - uses: arocomputer/actions/release/formula@14ff3b4e8358b05582c0a540bcf21d06e5ce393f # v1.1.0
         with:
           tag: ${{ github.ref_name }}
           formula: ${{ runner.temp }}/ask.rb
