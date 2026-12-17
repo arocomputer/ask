@@ -15,6 +15,8 @@ each heading's colour, so keep to this shape.
 
 ## Unreleased
 
+## v0.1.0 · 2026-12-17
+
 The first release
 
 ask hands work to subagents for the coding agent you already use. Your agent sends one JSON
