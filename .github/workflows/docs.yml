@@ -1,0 +1,29 @@
+# Publishes the user guides and changelog on aro.computer. When docs/ or
+# CHANGELOG.md change on main, this asks the site (arocomputer/www) to run its
+# Sync docs workflow, which copies them, checks every link, and ships them once
+# the site's CI passes; no one reviews the site's side. Its hourly run catches
+# anything this misses.
+#
+# BOT_TOKEN is thearobot's token, in the automations environment that only main
+# can use. Sending the signal is all it does here.
+name: Publish docs
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "docs/**"
+      - CHANGELOG.md
+
+permissions: {}
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    environment: automations
+    steps:
+      - name: Ask the site to sync
+        env:
+          GH_TOKEN: ${{ secrets.BOT_TOKEN }}
+        run: gh api repos/arocomputer/www/dispatches -f event_type=docs
