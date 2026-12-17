@@ -34,7 +34,11 @@ bun src/cli.ts doctor                    # run this checkout (node src/cli.ts wo
 
 The [architecture guide](docs/contributing/architecture.md) maps import layers.
 `test/` mirrors `src/`. A file can import from its own layer and those below it.
-User guides live in `docs/` and contributor guides in `docs/contributing/`.
+User guides live in `docs/` and contributor guides in `docs/contributing/`. The guides
+`docs/README.md` links, in its order and under its `##` groups, and `CHANGELOG.md` go live on
+aro.computer within minutes of reaching main (`.github/workflows/docs.yml`). Each guide starts with
+`# Title`; a link must point at a file that exists, and a `#section` at one of its `##` headings,
+or the site refuses the sync and keeps what it had.
 
 Run `bun bench/run.ts list` to see the benchmark suites. Compare performance
 before shipping changes to prompts, tools or the delegation skill. Benchmarks
