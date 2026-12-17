@@ -12,3 +12,16 @@ body:
     id: idea
     attributes:
       label: What would you change?
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      description: The part this is about, if you know. It labels the issue.
+      options:
+        - agent
+        - providers
+        - sandbox
+        - sessions
+        - harnesses
+        - cli
+        - bench
