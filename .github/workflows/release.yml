@@ -1,10 +1,15 @@
 name: Release
 
 # A tag vX.Y.Z on main releases ask: the same checks as CI, archives for macOS and Linux with
-# checksums and build provenance, notes from CHANGELOG.md, the Homebrew formula on main, and a
-# real install of the release on both systems. .github/release/release.sh asks Actions to make the tag. A
-# vX.Y.Z-rc.N tag publishes a pre-release, which the formula and "latest" leave alone. A dry run
-# builds and verifies everything for the commit without tagging or publishing.
+# checksums and build provenance, notes from CHANGELOG.md, the formula in Aro's Homebrew tap
+# (arocomputer/homebrew-tap), and a real install of the release on both systems.
+# .github/release/release.sh asks Actions to make the tag. A vX.Y.Z-rc.N tag publishes a
+# pre-release, which the formula and "latest" leave alone. A dry run builds and verifies everything
+# for the commit without tagging or publishing.
+#
+# Tagging and the formula run as thearobot, with BOT_TOKEN from the automations environment, which
+# only main can use. Its tag push starts this workflow again, which a tag pushed with the job's own
+# token would not.
 on:
   push:
     tags: ['v*']
@@ -33,7 +38,7 @@ concurrency:
 
 jobs:
   tag:
-    environment: release
+    environment: automations
     if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     permissions:
@@ -43,7 +48,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: main
-          token: ${{ secrets.RELEASE_TOKEN }}
+          token: ${{ secrets.BOT_TOKEN }}
           fetch-depth: 0
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
@@ -80,8 +85,8 @@ jobs:
             echo "Dry run: $TAG would be built from $COMMIT; nothing was tagged or published."
             exit 0
           fi
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git config user.name thearobot
+          git config user.email 370426594+thearobot@users.noreply.github.com
           git tag -a "$TAG" -m "$TAG" "$COMMIT"
           git push origin "refs/tags/$TAG"
 
@@ -179,19 +184,25 @@ jobs:
           case "$TAG" in *-*) flags+=(--prerelease) ;; esac
           gh release create "$TAG" dist/*.tar.gz dist/checksums.txt --verify-tag --title "$TAG" --notes-file notes.md "${flags[@]}"
 
-  # Refreshes the Homebrew formula after publishing the release.
+  # Points the formula in Aro's Homebrew tap at the release, once it's published.
   formula:
     needs: release
     runs-on: ubuntu-latest
-    environment: release
+    environment: automations
     concurrency:
       group: homebrew-formula
       cancel-in-progress: false
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          persist-credentials: false
+      - name: Checkout the tap
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: arocomputer/homebrew-tap
           ref: main
-          token: ${{ secrets.RELEASE_TOKEN }}
+          path: tap
+          token: ${{ secrets.BOT_TOKEN }}
       - name: Point the Homebrew formula at the release
         env:
           GH_TOKEN: ${{ github.token }}
@@ -201,14 +212,16 @@ jobs:
           latest=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)
           test "$TAG" = "$latest" || { echo 'Not the latest stable release; leaving the formula unchanged.'; exit 0; }
           gh release download "$TAG" -R "$GITHUB_REPOSITORY" -p checksums.txt -O "$RUNNER_TEMP/checksums.txt"
-          .github/release/formula.sh "$TAG" "$RUNNER_TEMP/checksums.txt" > ask.rb
-          ruby -c ask.rb
+          mkdir -p tap/Formula
+          .github/release/formula.sh "$TAG" "$RUNNER_TEMP/checksums.txt" > tap/Formula/ask.rb
+          ruby -c tap/Formula/ask.rb
+          cd tap
           # Stage first: a brand-new formula is untracked, which git diff never shows.
-          git add ask.rb
+          git add Formula/ask.rb
           git diff --cached --quiet && exit 0
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git commit -qam "release: $TAG"
+          git config user.name thearobot
+          git config user.email 370426594+thearobot@users.noreply.github.com
+          git commit -qm "ask $TAG" -m "From $GITHUB_REPOSITORY's release https://github.com/$GITHUB_REPOSITORY/releases/tag/$TAG."
           latest=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)
           test "$TAG" = "$latest" || { echo 'Not the latest stable release; leaving the formula unchanged.'; exit 0; }
           git push origin HEAD:main

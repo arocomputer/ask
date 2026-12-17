@@ -42,7 +42,9 @@ rehearse a release or to check that the pipeline still works.
 ## What the tag runs
 
 `.github/workflows/release.yml` creates the tag after checking main, the changelog, and CI. The
-tag starts the build and publication jobs:
+tag starts the build and publication jobs. Tagging and the formula run as `thearobot`, Aro's
+machine account, with `BOT_TOKEN` from the `automations` environment, which only main can use;
+a tag pushed with the workflow's own token would not start the release.
 
 1. **check**: the stable tag is on main, its exact commit passed main push CI, and
    `CHANGELOG.md` has exactly one nonempty section for it; the typecheck, the tests under Node
@@ -56,13 +58,15 @@ tag starts the build and publication jobs:
    The archives and `checksums.txt` receive build provenance; the GitHub release uses the
    changelog section as its notes. The generated formula must pass Ruby syntax checking
    before publication.
-3. **formula**: regenerates `ask.rb` (`.github/release/formula.sh`) for the release, checks its
-   Ruby syntax and pushes it to main.
+3. **formula**: regenerates `Formula/ask.rb` in Aro's tap,
+   [arocomputer/homebrew-tap](https://github.com/arocomputer/homebrew-tap), with
+   `.github/release/formula.sh`, checks its Ruby syntax and pushes it to the tap's main, where
+   the tap's own check installs and tests it on macOS and Linux.
    Formula jobs run one at a time and skip tags that are not GitHub's latest stable release
    (a pre-release never is),
-   checking both before generation and immediately before pushing. If main advances during
-   generation, the push fails; rerun the formula job from the latest release. An unchanged
-   formula needs no commit.
+   checking both before generation and immediately before pushing. If the tap's main advances
+   during generation, the push fails; rerun the formula job from the latest release. An
+   unchanged formula needs no commit.
 4. **install**: a real `install.sh` install of the release on both systems.
 
 ## Checking without publishing
@@ -92,6 +96,8 @@ credentials or publishes anything.
 
 - `curl -fsSL https://raw.githubusercontent.com/arocomputer/ask/main/install.sh | sh`: `install.sh` from main, which downloads
   the latest release and checks its checksum.
-- `brew install`: from `ask.rb` at the top of this repository, which Homebrew reads as a tap.
+- `brew install arocomputer/tap/ask`: from Aro's tap. `tap_migrations.json` here tells anyone who
+  installed from this repository's old tap, on their next `brew update`, that Ask has moved and
+  how to follow it; Homebrew won't move them to a third-party tap on its own.
 - `npm install -g @arocomputer/ask`, once the package is published to npm; no workflow publishes
   it yet.
