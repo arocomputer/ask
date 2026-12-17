@@ -258,11 +258,6 @@ async function signIn(h: Home): Promise<boolean> {
       try {
         const a = await attempt.finish(address)
         sp.stop()
-        if (!a.scopes?.includes("chatgpt.tokens.use.direct")) {
-          say(`${st.bold("not connected")}  ChatGPT plan use wasn't allowed.`)
-          say(st.gray("Connect ChatGPT again and allow plan access, or choose a provider with an API key."))
-          return false
-        }
         say(`Connected to ChatGPT${a.email ? ` as ${a.email}` : ""}`)
         if (first) say(st.gray(`Usage settings  ${usagePage}`))
         return true

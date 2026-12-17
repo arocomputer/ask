@@ -15,6 +15,12 @@ each heading's colour, so keep to this shape.
 
 ## Unreleased
 
+Shared model clients
+
+### Improved
+
+- Ask uses Aro AI for streamed requests and ChatGPT sign-in. Existing settings and accounts stay in Ask.
+
 ## v0.1.0 · 2026-12-17
 
 The first release

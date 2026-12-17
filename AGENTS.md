@@ -1,7 +1,7 @@
 # ask
 
 Hands tasks to subagents. Agents send JSON requests on stdin; people run a few commands. ask runs
-its own agent loop against model providers. TypeScript with no runtime dependencies, on Node 24
+its own agent loop against model providers. TypeScript with one runtime dependency (`@arocomputer/ai`), on Node 24
 or Bun.
 
 ## Commands
@@ -37,10 +37,10 @@ bun src/cli.ts doctor                    # run this checkout (node src/cli.ts wo
 
 ## Conventions
 
-- Fewest moving parts. No runtime dependencies, no daemon, no configuration beyond what a change
+- Fewest moving parts. One shared provider dependency, no daemon, no configuration beyond what a change
   needs.
 - One word per file and folder; `.test` is the only suffix.
-- The engine imports only Node's built-ins and its own files. It ships two harnesses, Claude
+- Only provider modules may import `@arocomputer/ai`. Other engine code imports Node built-ins and local modules. It ships two harnesses, Claude
   Code and Codex, and how each is run lives in its own file (`src/harnesses/claude.ts`, `src/harnesses/codex.ts`);
   other agents come as extensions. `test/rules.test.ts` checks these.
 - Grow by need: a new tool, request field or setting only when a real use needs it. New request

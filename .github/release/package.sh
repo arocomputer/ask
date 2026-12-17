@@ -1,6 +1,6 @@
 #!/bin/sh
 # Build and verify the same four archives in CI and before publication: ask compiled by Bun
-# into one file for each system, with the license; Linux bundles also hold ask.sandbox, ask.bwrap
+# into one file for each system, with licenses and attribution; Linux bundles also hold ask.sandbox, ask.bwrap
 # and upstream sources/licenses. Helpers compile statically into native/build, where the
 # npm package picks it up too. The version comes from the tag, set in package.json for the
 # build and restored after. Only the host's binaries run, to check them; the others are checked
@@ -52,12 +52,14 @@ for os in linux darwin; do
         case $arch in amd64) cpu=x64 ;; arm64) cpu=arm64 ;; esac
         bun build --compile --minify --target="bun-$os-$cpu" src/cli.ts --outfile "$stage/ask" >/dev/null
         cp LICENSE "$stage/"
-        members="ask LICENSE"
+        cp node_modules/@arocomputer/ai/LICENSE "$stage/AI-LICENSE"
+        cp node_modules/@arocomputer/ai/NOTICE "$stage/AI-NOTICE"
+        members="ask LICENSE AI-LICENSE AI-NOTICE"
         if [ "$os" = linux ]; then
             cp "native/build/ask.sandbox-$cpu" "$stage/ask.sandbox"
             cp "native/build/ask.bwrap-$cpu" "$stage/ask.bwrap"
             cp native/build/ask.sandbox.sources.tar.gz "$stage/"
-            members="ask ask.sandbox ask.bwrap ask.sandbox.sources.tar.gz LICENSE"
+            members="ask ask.sandbox ask.bwrap ask.sandbox.sources.tar.gz LICENSE AI-LICENSE AI-NOTICE"
         fi
         # shellcheck disable=SC2086 # members is a word list on purpose
         tar -C "$stage" -czf "$archive" $members

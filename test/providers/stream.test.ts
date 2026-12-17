@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import { describe, test } from "node:test"
-import { chat } from "../../src/providers/chat.ts"
+import { chat } from "@arocomputer/ai"
 import { ProviderError, withRetries } from "../../src/providers/stream.ts"
 import { serve } from "../fake.ts"
 

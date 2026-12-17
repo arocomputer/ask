@@ -11,14 +11,14 @@ const files = sources(join(root, "src")).map((f) => ({ name: relative(root, f), 
 // The rules AGENTS.md states, checked on every change. A change that moves a rule moves this
 // file in the same diff, where review can see it.
 describe("rules", () => {
-  test("ask has no runtime dependencies", () => {
+  test("Aro AI is the only runtime dependency", () => {
     const pkg = JSON.parse(readFileSync(join(root, "package.json"), "utf8"))
-    assert.deepEqual(Object.keys(pkg.dependencies ?? {}), [])
+    assert.deepEqual(Object.keys(pkg.dependencies ?? {}), ["@arocomputer/ai"])
   })
 
-  test("the engine imports only Node's built-ins and its own files", () => {
+  test("only provider modules may import Aro AI", () => {
     const outside = files.flatMap(({ name, text }) =>
-      [...text.matchAll(/^\s*(?:import|export)\s[^'"]*?from\s+["']([^"']+)["']/gm)].map((m) => m[1]).filter((s) => !s.startsWith("node:") && !s.startsWith(".")).map((s) => `${name}: ${s}`),
+      [...text.matchAll(/^\s*(?:import|export)\s[^'"]*?from\s+["']([^"']+)["']/gm)].map((m) => m[1]).filter((s) => !s.startsWith("node:") && !s.startsWith(".") && !(name.startsWith("src/providers/") && ["@arocomputer/ai", "@arocomputer/ai/chatgpt"].includes(s))).map((s) => `${name}: ${s}`),
     )
     assert.deepEqual(outside, [])
   })

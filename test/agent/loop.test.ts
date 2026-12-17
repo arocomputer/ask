@@ -6,7 +6,7 @@ import { describe, test } from "node:test"
 import { connect, type Model } from "../../src/providers/catalog.ts"
 import { interrupted, run, toolset, type Checkpoint } from "../../src/agent/loop.ts"
 import type { Message, Protocol } from "../../src/providers/stream.ts"
-import { responses } from "../../src/providers/responses.ts"
+import { responses } from "@arocomputer/ai"
 import { serve } from "../fake.ts"
 
 function project(): string {
