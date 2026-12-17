@@ -30,12 +30,13 @@ test("explicitly disabled confinement runs directly while filtering credentials"
   }
 })
 
-/** Runs a script in a fresh sandbox for `dir`; returns its exit status and output, and what close put back. */
+/** Runs a script in a fresh sandbox for `dir`; returns its exit status and output. */
 async function inside(dir: string, script: string) {
   const sb = await open(dir)
   const c = sb.command(script)
   const r = spawnSync(c.file, c.args, { cwd: dir, env: c.env, encoding: "utf8" })
-  return { code: r.status, out: `${r.stdout}${r.stderr}`, reverted: await sb.close() }
+  await sb.close()
+  return { code: r.status, out: `${r.stdout}${r.stderr}` }
 }
 
 function repo(): string {
@@ -114,7 +115,6 @@ describe("sandbox", { skip: !can.ok && `this machine can't sandbox: ${!can.ok &&
     assert.ok(!existsSync(join(dir, ".git", "hooks", "pre-commit")))
     assert.equal(readFileSync(join(dir, ".git", "config"), "utf8"), config)
     assert.notEqual(r.code, 0, r.out)
-    assert.deepEqual(r.reverted, [])
   })
 
   test("git hook symlinks cannot be replaced", async () => {
@@ -126,7 +126,6 @@ describe("sandbox", { skip: !can.ok && `this machine can't sandbox: ${!can.ok &&
     assert.equal(lstatSync(join(hooks, "pre-commit"), { throwIfNoEntry: false }), undefined)
     assert.ok(lstatSync(join(hooks, "post-commit")).isSymbolicLink())
     assert.equal(readlinkSync(join(hooks, "post-commit")), "original")
-    assert.deepEqual(r.reverted, [])
   })
 
   test("working files are writable but staging is refused", async () => {

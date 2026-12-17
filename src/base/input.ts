@@ -15,7 +15,7 @@ export function interactive(): boolean {
 }
 
 /** Items whose label, inline detail or hint contains every word of the query. */
-export function filter<T>(items: Item<T>[], query: string): Item<T>[] {
+function filter<T>(items: Item<T>[], query: string): Item<T>[] {
   const words = query.toLowerCase().split(/\s+/).filter(Boolean)
   return items.filter((o) => words.every((w) => `${o.label} ${o.detail ?? ""} ${o.hint ?? ""}`.toLowerCase().includes(w)))
 }

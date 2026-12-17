@@ -14,12 +14,6 @@ import type { Context } from "./context.ts"
 import { fetch } from "./fetch.ts"
 import { git } from "./git.ts"
 
-/** Where a tool comes from and who wrote it. */
-export type ToolSource = { extension?: string; builtin?: boolean }
-
-/** What a tool needs to run: set by the loop, not by whoever registered it. */
-export type ToolSpace = { source?: ToolSource }
-
 /** A tool the model may call. `readonly` tools may run in parallel. Errors become "error: ..." for the model. */
 export type Tool = ToolSpec & {
   readonly: boolean

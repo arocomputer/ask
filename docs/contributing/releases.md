@@ -5,13 +5,25 @@ main. Everything after the tag is automatic. A `vX.Y.Z-rc.N` tag is a pre-releas
 same checks and archives, is marked as such on GitHub, and neither "latest" nor the Homebrew
 formula move to it. Release scripts live in `.github/release/`.
 
+## The notes
+
+`CHANGELOG.md` is the record. A change lands as a bullet under `## Unreleased`, in its
+`### New`, `### Improved` or `### Fixed` list. The section's first line is the release's title,
+and an optional paragraph after it says what the release is about; the comment at the top of
+the file gives the shape. The release's section becomes its GitHub release notes, and
+aro.computer/ask/changelog shows every section, Unreleased included, with each list in its own
+colour, so a section that strays from the shape shows wrongly there.
+
 ## Cutting one
+
+The owner decides the version. Whoever cuts the release, a person or an agent, confirms the
+number with the owner before either step below.
 
 From a clean, up-to-date main checkout, with git and the authenticated GitHub CLI (`gh`)
 installed. Choose a tag that has not been released:
 
 ```sh
-tag=v0.3.0                  # replace with the next release's version
+tag=v0.1.0                  # replace with the version the owner chose
 .github/release/release.sh "$tag"   # opens a PR naming CHANGELOG.md's Unreleased section
 # Merge the PR, then update your main checkout before running it again.
 git pull --ff-only
@@ -69,7 +81,8 @@ rm -rf "$out"
 
 Packaging requires an empty output directory so stale assets cannot be published. It sets the
 version in `package.json` for the build and restores it after, verifies that each archive
-contains only the executable `ask` and `LICENSE`, compares extracted contents, checks each
+contains only the executable `ask` and `LICENSE` (Linux archives also the sandbox's
+`ask.sandbox`, `ask.bwrap` and `ask.sandbox.sources.tar.gz`), compares extracted contents, checks each
 binary's system and architecture by its file type, runs `--version` only for the host's, and
 checks all four SHA-256 entries. Formula generation requires one valid checksum per exact
 archive name and rejects invalid input before emitting Ruby. None of this needs GitHub

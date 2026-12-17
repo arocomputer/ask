@@ -11,7 +11,7 @@ function git(dir: string, args: string[], input?: string, required = false): str
   try {
     return execFileSync("git", ["-C", dir, "-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null", ...args], {
       input,
-      env: args[0] === "worktree" || args[0] === "branch" ? process.env : { ...process.env, GIT_OPTIONAL_LOCKS: "0" },
+      env: args[0] === "worktree" ? process.env : { ...process.env, GIT_OPTIONAL_LOCKS: "0" },
       stdio: ["pipe", "pipe", "pipe"],
       maxBuffer: 64 * 1024 * 1024,
     }).toString()

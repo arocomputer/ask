@@ -1,59 +1,69 @@
-# Models
+# Models and providers
 
-A model is named `provider/model`, as the [models.dev](https://models.dev) catalog names it:
-`opencode-go/glm-5.3`, `openai/gpt-5.5`, `anthropic/claude-sonnet-5-5`. ask adds providers of its
-own: `chatgpt/` for your ChatGPT plan (see [Settings](settings.md#chatgpt)), and one per
-[harness](#harnesses), like `claude/` and `codex/`. A name without its provider gets a
-suggestion. `ask models` lists the models you chose in `ask settings`, or every
-model of the providers you have keys for; `ask models PROVIDER` lists all of that provider's.
+The part before the slash tells Ask how to reach a model. For example,
+`claude/sonnet` runs your installed Claude Code. `anthropic/claude-sonnet-5-5`
+uses Ask’s own agent loop with your Anthropic API key. The account, tools and
+permissions can differ even when the underlying model is the same.
 
-## The catalog
+## Choosing a model
 
-Ask downloads models.dev's catalog once a day into `~/.ask/cache/models.json`, and uses the copy
-it has when the network is down. For each model, the catalog says how to reach it: the endpoint,
-and which kind of API it speaks. ask speaks three:
+Connect a provider in [settings](settings.md), then list your models.
 
-- OpenAI's **Responses** API, for OpenAI's models and gateways that offer it.
-- **Chat completions**, which most providers and gateways serve.
-- Anthropic's **Messages** API, for Anthropic's models and gateways that offer it.
+```sh
+ask models
+ask models openai
+```
 
-Catalog presence means Ask knows a model's endpoint and a supported protocol; it does not certify
-the provider's authentication method. Settings offers a curated API-key list plus ChatGPT and
-installed coding-agent sign-ins. For other endpoints, use the custom OpenAI-compatible option in
-[Settings](settings.md#custom-openai-compatible-endpoints). A catalog model may also be configured
-manually with a compatible credential, but catalog inclusion alone is not a guided or verified
-connection.
+The first command shows your shortlist, or all available models from connected
+providers if you haven’t made a shortlist. The second shows a provider’s full list.
+Use the complete `provider/model` name from the output.
 
-A gateway can serve different models through different APIs, and ask follows the catalog for
-each. Signed in to ChatGPT, the `chatgpt` provider adds your account's own models, which OpenAI
-lists for that account, through the Responses API. Models that can't call tools, or that need an API ask doesn't speak (such as Google's
-native one), are left out.
+Omit `model` to use your default. To choose a model for one task, include it in
+the [request](requests.md#start). This example assumes you’ve connected OpenAI
+and have access to the named model.
 
-Every conversation is kept in one format, so a session can switch models, even between APIs or
-harnesses, in a later turn with `"model"`.
+```json
+{"start": [{"prompt": "Find the price lookup", "model": "openai/gpt-5.5"}]}
+```
+
+A [follow-up](sessions.md#asking-a-follow-up) keeps the last model unless you
+supply a different one. Ask carries the conversation across providers.
 
 ## Harnesses
 
-`claude/MODEL` and `codex/MODEL` run the task with your own installed Claude Code or Codex,
-signed in its own way, once `ask install claude` or `ask install codex` has turned it on. See
-[Harnesses and extensions](extensions.md). `claude/sonnet` and `anthropic/claude-sonnet-5-5` are
-different routes: the first runs your Claude Code with its sign-in, the second ask's own loop
-with your Anthropic API key.
+Use [Claude Code or Codex](agents.md) to run tasks through your installed agent.
+`claude/MODEL` and `codex/MODEL` use the agent’s own sign-in. The separate
+[ChatGPT connection](settings.md#chatgpt) makes your account’s models available
+under `chatgpt/`.
+
+## The catalog
+
+Ask checks [models.dev](https://models.dev) daily and saves the catalog in
+`~/.ask/cache/models.json` for offline use. Run `ask models --refresh` to refresh
+it sooner. The catalog describes endpoints and protocols. A provider can use
+different protocols for different models.
+
+Ask supports the OpenAI Responses API, Chat Completions and Anthropic Messages.
+It filters out models that can’t call tools or require another protocol.
+A catalog listing doesn’t guarantee that Ask can authenticate with a provider.
+Check [API keys](settings.md#api-keys) for guided setup or connect a
+[custom endpoint](settings.md#custom-openai-compatible-endpoints).
 
 ## Effort
 
-`"effort"` asks a reasoning model to think more or less: `low`, `medium` or `high`. It becomes
+`"effort"` asks a reasoning model to use `low`, `medium` or `high` effort. It becomes
 the Responses API's reasoning effort, chat completions' `reasoning_effort`, a thinking budget for
 the Messages API, Claude Code's `--effort` (which also takes `xhigh` and `max`), or Codex's
 reasoning effort.
 
 ## Usage
 
-Each turn records the tokens it used: input, output, and the part of the input the provider
-served from its cache. ask asks providers to cache the conversation where they let it, since
-every step resends it. Prices aren't tracked; limits are the turn's `timeout` and 100 steps.
+Ask records input, output and cached input tokens for each turn. It requests
+prompt caching where available because each step resends the conversation.
+A turn has a timeout and a 100-step limit. Ask doesn’t enforce a spending limit.
 
 ## Long conversations
 
-When a conversation no longer fits the model's context, ask shortens older tool outputs and tries
-again before failing with a hint to start a narrower task or use a larger model.
+Ask can [summarize earlier steps](sessions.md#long-conversations) when a session
+approaches a model’s context limit. If the conversation still won’t fit, narrow
+the task or continue with a model that has a larger context window.

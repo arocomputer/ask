@@ -41,7 +41,7 @@ bun src/cli.ts doctor                    # run this checkout (node src/cli.ts wo
   needs.
 - One word per file and folder; `.test` is the only suffix.
 - The engine imports only Node's built-ins and its own files. It ships two harnesses, Claude
-  Code and Codex, and how each is run lives in its own file (`src/claude.ts`, `src/codex.ts`);
+  Code and Codex, and how each is run lives in its own file (`src/harnesses/claude.ts`, `src/harnesses/codex.ts`);
   other agents come as extensions. `test/rules.test.ts` checks these.
 - Grow by need: a new tool, request field or setting only when a real use needs it. New request
   fields are free; changing or removing one breaks every agent that uses it.
@@ -49,5 +49,9 @@ bun src/cli.ts doctor                    # run this checkout (node src/cli.ts wo
   names or code. Update the comments and docs a change touches.
 - One focused test per behavior change, in its area's file. Never call a network or a real model
   in a test.
-- A user-visible change gets a `CHANGELOG.md` entry under `## Unreleased` at the top and an
-  update to `docs/`.
+- A user-visible change gets a `CHANGELOG.md` bullet under `## Unreleased`, in its `### New`,
+  `### Improved` or `### Fixed` list (the shape is at the top of that file), and an update to
+  `docs/`.
+- Never choose a version number or release on your own. Before running
+  `.github/release/release.sh`, in either step, or pushing a tag, ask the owner which version to
+  release and wait for their go-ahead. Suggest a number if you like, but the owner decides.
