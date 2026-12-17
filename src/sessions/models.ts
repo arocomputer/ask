@@ -91,7 +91,7 @@ export async function readModels(h: Home, target: { model: Model; key: Key; base
       const text = r.incomplete || r.message.calls.length
         ? "The extraction was incomplete; fetch again without a question to read the page directly."
         : r.message.text
-      return { text, usage: r.usage }
+      return { text, usage: r.usageKnown === false ? { ...r.usage, partial: true } : r.usage }
     }
   }
   return { small: one(helper), large: one(target) }

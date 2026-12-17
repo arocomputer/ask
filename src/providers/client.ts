@@ -1,5 +1,5 @@
 // Open one model connection. External harnesses run in Ask's session worker.
-import { anthropic, chat, responses, type Key, type Provider } from "@arocomputer/ai"
+import { anthropic, chat, responses, type Key, type Provider, type Usage as Counts } from "@arocomputer/ai"
 import { version } from "../base/version.ts"
 import type { Model } from "./catalog.ts"
 import { api } from "./chatgpt.ts"
@@ -12,8 +12,10 @@ export {
   type Message,
   type Provider,
   type ToolSpec,
-  type Usage,
 } from "@arocomputer/ai"
+
+/** A turn total is partial if any contributing provider omitted token counts. */
+export type Usage = Counts & { partial?: true }
 
 /** ChatGPT plan credentials require the public Responses route and a tool namespace. */
 export function connect(model: Model, key: Key, baseURL?: string): Provider {

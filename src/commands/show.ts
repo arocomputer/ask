@@ -45,7 +45,7 @@ function details(t: Turn): string[] {
   const when =
     t.state === "running" ? `Running for ${duration(seconds)}` : t.state === "retrying" ? `Retrying after ${duration(seconds)}` : `${t.state === "succeeded" ? "Done" : t.state[0].toUpperCase() + t.state.slice(1)} ${ago(t.finished ?? t.started)} in ${duration(seconds)}`
   const parts = [t.model, t.write ? "write" : "read-only"]
-  if (t.usage) parts.push(`${count(t.usage.input + t.usage.output)} tokens`)
+  if (t.usage) parts.push(t.usage.partial ? "incomplete token counts" : `${count(t.usage.input + t.usage.output)} tokens`)
   if (t.commits) parts.push(`${t.commits} commit${t.commits === 1 ? "" : "s"}`)
   return [when, parts.join(" · ")]
 }
