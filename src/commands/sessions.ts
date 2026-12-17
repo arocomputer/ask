@@ -25,7 +25,7 @@ export async function run(h: Home, argv: string[]): Promise<number> {
   if (!Number.isInteger(limit) || limit < 1) throw new Usage(`invalid limit: ${v.limit}`)
   const all = v.all ? list(h) : scoped(list(h), { origin: top(process.cwd()) ?? process.cwd() })
   if (!all.length) {
-    text(v.all ? "No sessions yet." : "No sessions in this folder.\nSee all sessions with ask sessions --all.", process.stderr)
+    text(v.all ? "No sessions yet." : "No sessions in this repository or folder.\nSee all sessions with ask sessions --all.", process.stderr)
     return 0
   }
   const st = style()

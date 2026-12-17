@@ -33,7 +33,7 @@ export function within(path: string, root: string): boolean {
  * work through their symlinks. Never the home folder itself, anything holding it, or ~/.local,
  * where other programs keep their data.
  */
-export function toolchains(path = process.env.PATH ?? "", extra: string[] = []): string[] {
+export function toolchains(path = process.env.PATH ?? ""): string[] {
   const out = new Set<string>()
   const add = (dir: string) => {
     let real: string
@@ -47,7 +47,7 @@ export function toolchains(path = process.env.PATH ?? "", extra: string[] = []):
       out.add(d)
     }
   }
-  for (const dir of [...path.split(delimiter), ...extra]) if (isAbsolute(dir)) add(dir)
+  for (const dir of path.split(delimiter)) if (isAbsolute(dir)) add(dir)
   // Toolchain managers whose shims on PATH need their own folder too.
   for (const d of [".rustup", ".cargo", ".nvm", ".bun", ".deno", ".pyenv", ".volta"]) if (existsSync(join(home, d))) add(join(home, d))
   return [...out]

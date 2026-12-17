@@ -75,8 +75,8 @@ export type Harness = {
 export type Extension = { name: string; harness?: Harness; tools?: Tool[] }
 
 /** The first executable named `name` on PATH or in the other folders given. */
-export function which(name: string, extra: string[] = [], env = process.env): string | undefined {
-  for (const dir of [...(env.PATH ?? "").split(delimiter).filter(Boolean), ...extra]) {
+export function which(name: string, extra: string[] = []): string | undefined {
+  for (const dir of [...(process.env.PATH ?? "").split(delimiter).filter(Boolean), ...extra]) {
     const path = join(dir, name)
     try {
       accessSync(path, constants.X_OK)

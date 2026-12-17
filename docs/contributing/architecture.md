@@ -33,7 +33,7 @@ ask < request.json                         cli.ts reads it; sessions/protocol.ts
 ask __worker FOLDER                         sessions/worker.ts, in its own session of the system
   ├─ loop        provider ⇄ tools, until an answer or a limit; saves after every step
   │    catalog       models.dev: which protocol and endpoint each model uses
-  │    responses, chat, anthropic   one client per protocol, over provider.ts
+  │    responses, chat, anthropic   one client per protocol, over stream.ts
   │    tools         read, list, grep, fetch, search; write, edit, shell in a write turn
   │    sandbox       tools and commands: ask.sandbox/bubblewrap or Seatbelt
   │    system        the system prompt and the project's AGENTS.md

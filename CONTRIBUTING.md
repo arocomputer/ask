@@ -23,7 +23,7 @@ call a network or a real model.
   desktop/phone fixtures.
 
 A behavior change comes with one test for it, and a user-visible change with a line in
-`CHANGELOG.md` and an update to `docs/`.
+`CHANGELOG.md`, under New, Improved or Fixed, and an update to `docs/`.
 
 To report an issue, include your operating system, what you ran, what you expected, and what
 happened, with the output of `ask --version` and `ask doctor`; redact private paths, prompts and

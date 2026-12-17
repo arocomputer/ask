@@ -140,7 +140,7 @@ const fragileHint =
   "This environment stops subagents when your command ends, so they only make progress while you wait. Collect again with the longest wait your shell allows."
 
 /** A request ask can't carry out, with what to send instead. */
-export class Invalid extends Error {
+class Invalid extends Error {
   started?: Session[]
   hint?: string
   constructor(message: string, hint?: string) {
@@ -273,7 +273,7 @@ async function carry(h: Home, r: unknown): Promise<Result[]> {
 }
 
 /** A session's latest turn as the agent sees it: small, with detail only where it helps. */
-export function result(s: Session): Result {
+function result(s: Session): Result {
   const t = status(s)
   const r: Result = { id: s.id, state: t.state }
   if (t.answer !== undefined) r.answer = t.answer

@@ -10,7 +10,7 @@ import { wrap as macos } from "./macos.ts"
 import { environment, policy } from "./policy.ts"
 
 /** Platform enforcement availability; command networking is always disabled. */
-export type Support = { ok: true; network: "none"; sockets: "precise" | "blocked"; detail: string } | { ok: false; detail: string; fix: string }
+export type Support = { ok: true; sockets: "precise" | "blocked"; detail: string } | { ok: false; detail: string; fix: string }
 let cached: Support | undefined
 
 /** Probe enforcement prerequisites before accepting a confined built-in turn. */
@@ -19,7 +19,7 @@ export function support(): Support {
   if (process.platform === "darwin") {
     const probe = spawnSync("/usr/bin/sandbox-exec", ["-p", "(version 1)(allow default)(deny network*)", "/usr/bin/true"], { timeout: 5000 })
     return cached = probe.status === 0
-      ? { ok: true, network: "none", sockets: "precise", detail: "Seatbelt; no command network; read-only Git metadata" }
+      ? { ok: true, sockets: "precise", detail: "Seatbelt; no command network; read-only Git metadata" }
       : { ok: false, detail: "Seatbelt is unavailable", fix: "use a supported harness" }
   }
   if (process.platform !== "linux") return cached = { ok: false, detail: `ask can't sandbox commands on ${process.platform}`, fix: "run write tasks on Linux or macOS" }
@@ -27,7 +27,7 @@ export function support(): Support {
   const v = abi()
   if (v < 1) return cached = { ok: false, detail: "this Linux kernel has no Landlock", fix: "use a kernel with Landlock enabled" }
   if (!mounts()) return cached = { ok: false, detail: "bubblewrap cannot establish user and network namespaces", fix: "install bubblewrap and enable unprivileged user namespaces, or use a supported harness" }
-  return cached = { ok: true, network: "none", sockets: v >= 9 ? "precise" : "blocked", detail: `bubblewrap + Landlock ${v}; no command network; read-only Git metadata` }
+  return cached = { ok: true, sockets: v >= 9 ? "precise" : "blocked", detail: `bubblewrap + Landlock ${v}; no command network; read-only Git metadata` }
 }
 
 /** A command boundary owned by one turn. */
@@ -36,8 +36,8 @@ export type Sandbox = {
   limits: string
   command(script: string): { file: string; args: string[]; env: NodeJS.ProcessEnv }
   execute(argv: string[], read?: string[]): { file: string; args: string[]; env: NodeJS.ProcessEnv }
-  /** Removes private scratch state. The empty list preserves the existing cleanup contract. */
-  close(): Promise<string[]>
+  /** Removes private scratch state. */
+  close(): Promise<void>
 }
 
 /** Create a turn execution context, optionally unconfined; failure cleans private scratch. */
@@ -64,7 +64,6 @@ export async function open(dir: string, write = true, enabled = true): Promise<S
       },
       async close() {
         rmSync(tmp, { recursive: true, force: true })
-        return []
       },
     }
   } catch (err) {

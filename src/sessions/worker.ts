@@ -96,7 +96,7 @@ export async function main(h: Home, s: Session) {
 }
 
 /** Runs the session's latest turn to its end, saving as it goes. */
-export async function execute(h: Home, s: Session, signal?: AbortSignal) {
+async function execute(h: Home, s: Session, signal?: AbortSignal) {
   const t = latest(s)
   const finish = () => {
     t.finished = now()

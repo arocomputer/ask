@@ -27,7 +27,7 @@ const common = ["opencode-go", "opencode", "openai", "anthropic", "openrouter", 
 
 /**
  * Where to get a key for the common providers: the page, where on it when that isn't obvious,
- * and how the key starts. Other providers get the catalog's documentation link.
+ * and how the key starts. Only these providers are offered for a pasted key.
  */
 const keyPages: Record<string, { page: string; where?: string; prefix?: string }> = {
   "opencode-go": { page: "https://opencode.ai/console", where: "Account › Personal API keys, in a workspace with Go", prefix: "oc_sk_" },

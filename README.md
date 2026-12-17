@@ -95,9 +95,9 @@ Landlock. `ask doctor` checks availability; macOS uses the system's Seatbelt san
 
 ## Docs
 
-`ask -h` is the reference. The pages in [docs/](docs/README.md) cover [installing](docs/install.md),
-[settings](docs/settings.md), [requests](docs/requests.md), [sessions](docs/sessions.md),
-[models](docs/models.md) and [harnesses and extensions](docs/extensions.md).
+[What is Ask?](docs/overview.md) walks through one example. [Install Ask](docs/install.md),
+[send your first request](docs/first.md), or browse the [full documentation](docs/README.md).
+For the interface in your installed version, use `ask -h` and `ask -h requests`.
 
 <br>
 

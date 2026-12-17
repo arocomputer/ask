@@ -75,7 +75,7 @@ export class ProviderError extends Error {
 export type Key = string | ((renew: boolean) => Promise<string>)
 
 /** Where a protocol client sends its requests and with what credential. */
-export type Endpoint = { baseURL: string; key: Key; headers?: Record<string, string> }
+export type Endpoint = { baseURL: string; key: Key }
 
 /**
  * POSTs a request to `path` with the endpoint's credential, in the headers `auth` makes from it.
@@ -84,7 +84,7 @@ export type Endpoint = { baseURL: string; key: Key; headers?: Record<string, str
 export async function send(endpoint: Endpoint, path: string, auth: (key: string) => Record<string, string>, req: Request, body: object): Promise<globalThis.Response> {
   const headers = async (renew: boolean) => {
     const key = typeof endpoint.key === "string" ? endpoint.key : await endpoint.key(renew)
-    return { ...(key ? auth(key) : {}), ...identity(req), ...endpoint.headers }
+    return { ...(key ? auth(key) : {}), ...identity(req) }
   }
   const url = `${endpoint.baseURL}${path}`
   try {
@@ -96,12 +96,12 @@ export async function send(endpoint: Endpoint, path: string, auth: (key: string)
 }
 
 /** The headers that identify ask and the conversation to a provider. */
-export function identity(req: Request): Record<string, string> {
+function identity(req: Request): Record<string, string> {
   return { "user-agent": `ask/${version}`, ...(req.session ? { "x-opencode-session": req.session } : {}) }
 }
 
 /** POSTs a JSON body and returns the streaming response, or throws the provider's error. */
-export async function post(url: string, headers: Record<string, string>, body: object, signal?: AbortSignal): Promise<globalThis.Response> {
+async function post(url: string, headers: Record<string, string>, body: object, signal?: AbortSignal): Promise<globalThis.Response> {
   let res: globalThis.Response
   try {
     res = await fetch(url, {
@@ -123,7 +123,7 @@ export async function post(url: string, headers: Record<string, string>, body: o
 }
 
 /** Reads `{"error": {"message", "code" | "type"}}` bodies, the shape all three protocols use. */
-export function decodeError(status: number, text: string, retryAfter?: number): ProviderError {
+function decodeError(status: number, text: string, retryAfter?: number): ProviderError {
   let message = `HTTP ${status}`
   let code = ""
   try {

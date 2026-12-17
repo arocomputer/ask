@@ -1,45 +1,43 @@
-# Requests
+# JSON requests
 
-If a batch fails during launch after earlier tasks started, the response includes both `error`
-and `tasks` with the already-started IDs; collect those tasks. Validation failures still start
-none. A successful write task may include `changesError` when final Git inspection failed;
-its answer remains successful, but the change list may be incomplete.
-
-Agents use ask by sending one JSON request on stdin and reading one JSON response on stdout. A
-heredoc keeps any prompt intact, quotes and all:
-
-```sh
-ask <<'EOF'
-{"start": [{"prompt": "Where is the retry logic?"}], "wait": 100}
-EOF
-```
-
-A request holds exactly one operation: `start`, `collect`, `continue`, `stop`, `show` or
-`sessions`. Subagents work in the background, so a request returns as
-soon as they have started, or once one has finished if it says how long to wait.
+Send one JSON object to `ask` on standard input. Read one JSON response from
+standard output. Each request has exactly one operation. Try
+[your first request](first.md) for a complete example, or run `ask -h requests`
+to check your installed version.
 
 ## start
 
+Start independent tasks together. Each task creates a [session](sessions.md)
+and returns an ID you can use in later requests.
+
 ```json
-{"start": [{"prompt": "Review src/auth for races"}, {"prompt": "Summarize the public API"}], "wait": 100}
+{
+  "start": [
+    {"prompt": "Find the price lookup"},
+    {"prompt": "Check how saved carts load prices"}
+  ],
+  "wait": 30
+}
 ```
 
-Starts every task at once. Without `wait`, it returns right away with each task `running`. With
-`wait`, it returns when the first task finishes, or when `wait` seconds pass, reporting every
-task. Every task is checked before any starts, so a mistake in one starts none of them.
-
-A task takes:
+Without `wait`, Ask returns as soon as the tasks start. With `wait`, it reports
+all tasks when one finishes or the wait expires. `wait` belongs to the request.
+`timeout` belongs to an individual task.
 
 | Field | Meaning |
 | --- | --- |
 | `prompt` | What to do (required) |
-| `model` | `provider/model`; default: `model` in config.json |
-| `write` | `true` to let it edit files and run commands; default: read-only |
-| `worktree` | `true` to work on a new branch, `ask/NAME`, in its own checkout; implies `write` |
-| `dir` | Where it works; default: the current directory |
-| `effort` | Reasoning effort, like `low`, `medium` or `high` |
-| `schema` | A JSON Schema its answer must match |
-| `timeout` | Seconds before it is stopped; default: `timeout` in config.json, else 900 |
+| `model` | A `provider/model` name. Omit it to use the default in `config.json`. |
+| `write` | Set to `true` to allow edits and commands. Tasks default to read-only. |
+| `worktree` | Set to `true` for an independent checkout on an `ask/NAME` branch. This also enables writes. |
+| `dir` | Working folder. Defaults to the current directory. |
+| `effort` | Reasoning effort such as `low`, `medium` or `high` |
+| `schema` | A JSON Schema for the answer |
+| `timeout` | Positive number of seconds per turn. Defaults to the configured timeout or 900 seconds. |
+
+Ask validates the whole batch before launching it. A validation error starts
+nothing. If a launch fails partway through, the response includes `error` and
+`tasks`. Collect the returned IDs before deciding what to retry.
 
 ## collect
 
@@ -49,7 +47,7 @@ A task takes:
 
 Blocks until at least one of the sessions has finished, or `wait` passes (default 600), then
 reports them all. Finished sessions stay finished, so collect the rest again. It also restarts
-any task whose worker was stopped (see [Sessions](sessions.md#resuming)).
+interrupted workers (see [Sessions](sessions.md#resuming)).
 
 ## continue
 
@@ -57,13 +55,13 @@ any task whose worker was stopped (see [Sessions](sessions.md#resuming)).
 {"continue": "k3f9a2", "prompt": "Now add a test for the expired-token case", "write": true, "wait": 100}
 ```
 
-Gives a finished session its next prompt. The subagent keeps the whole conversation, the folder
-and the worktree. It takes a task's fields except `dir` and `worktree`, and keeps the last turn's
-model unless it names another. Any model will do, including a move between ask's own loop and a
-[harness](extensions.md) like `claude/` or `codex/`: the new model gets the conversation so far.
+Send a new prompt to a finished session. It keeps the folder, worktree, conversation
+and last model. You can change models, even across [harnesses](agents.md). The new
+turn accepts task fields except `dir` and `worktree`. Include `"write": true` again
+if the new turn needs to edit.
 
-Without a prompt, `{"continue": "k3f9a2"}` resumes a stopped or failed turn where it left off. A
-running session can't be continued; collect it first.
+Omit the prompt to resume a stopped or failed turn with its original settings.
+Only `wait` can accompany `continue` in that case. Collect a running session first.
 
 ## stop
 
@@ -79,7 +77,7 @@ Stops sessions. A stopped session can be continued or resumed.
 {"show": "k3f9a2"}
 ```
 
-The session's latest turn, with `steps`: every tool call it made, like `read src/auth.ts:40` or
+Inspect the latest turn. Its `steps` list shows every tool call it made, like `read src/auth.ts:40` or
 `shell npm test`, and any that failed.
 
 ## sessions
@@ -88,14 +86,14 @@ The session's latest turn, with `steps`: every tool call it made, like `read src
 {"sessions": {}}
 ```
 
-Your sessions, newest first, each with its `task`: the first line of its first prompt. They are
-the sessions your own conversation started, when ask can tell which conversation is calling
-(see [Sessions](sessions.md#whose-sessions)); otherwise those started from the same repository,
-or folder outside one. `{"sessions": {"all": true}}` lists everyone's. At most 50.
+Returns up to 50 sessions, newest first. Each `task` is the first line of the initial
+prompt. Ask scopes the list to [your conversation](sessions.md#whose-sessions)
+when possible, otherwise to the repository or folder. Use `{"sessions": {"all": true}}`
+to include all locations.
 
 ## Responses
 
-Every response is a list of tasks:
+A successful request returns a `tasks` array. Check each task’s own state before using its answer.
 
 ```json
 {"tasks": [{"id": "k3f9a2", "state": "succeeded", "answer": "..."}]}
@@ -103,24 +101,25 @@ Every response is a list of tasks:
 
 | Field | When |
 | --- | --- |
-| `id` | Always: the session's id, for collect, continue, stop and show |
-| `state` | Always: `running`, `retrying`, `succeeded`, `failed` or `stopped` |
-| `answer` | It succeeded |
-| `error` | It failed: `{"message", "hint"}`, where the hint says what to do next |
-| `changes` | A write task changed files: `[{"path", "change"}]`, `change` being added, modified or deleted |
-| `commits` | A write task made commits |
-| `reverted` | A write task changed git hooks or config, which ask put back: `[path, ...]` |
-| `worktree` | A worktree task: `{"path", "branch"}` |
-| `activity` | It is running: its latest step |
-| `retrying` | The provider is failing and being retried: why |
-| `resumed` | ask restarted it after its worker was stopped: how many times |
-| `steps` | With show: every step of the latest turn |
-| `task` | With sessions: the first line of its first prompt |
+| `id` | Every task. Use this session ID for later operations. |
+| `state` | Every task. One of `running`, `retrying`, `succeeded`, `failed` or `stopped`. |
+| `answer` | The subagent finished successfully. |
+| `error` | A task failed. Read its `message` and any recovery `hint`. |
+| `changes` | A write task changed files. Each entry has a `path` and `change` (added, modified or deleted). |
+| `commits` | The number of commits if a task made any. |
+| `changesError` | Git inspection failed. The list may be incomplete even on success. |
+| `reverted` | Paths restored by older versions. New built-in turns protect Git metadata during execution. |
+| `worktree` | The `path` and `branch` of a separate checkout. |
+| `activity` | The latest step while running or retrying. |
+| `retrying` | Why Ask is retrying a provider request. |
+| `resumed` | How many times Ask restarted an interrupted worker. |
+| `steps` | Every step of the latest turn with `show`. |
+| `task` | The first line of the initial prompt with `sessions`. |
 
 A response may also carry a `hint`, when the caller should wait differently (see
 [Sessions](sessions.md#resuming)).
 
-A request ask can't carry out gets an error instead, and exit status 2:
+When Ask can’t carry out a request, the CLI exits with status 2. Check `error.hint` before trying again.
 
 ```json
 {"error": {"message": "start[0] has unknown key modle", "hint": "it takes prompt, model, write, worktree, dir, effort, schema, timeout"}}
@@ -128,13 +127,17 @@ A request ask can't carry out gets an error instead, and exit status 2:
 
 ## Waiting well
 
-Keep each call within your shell tool's time limit: a `wait` of about 100 seconds suits most, and
-`collect` again for whatever is still running. Starting tasks with `wait` returns the first answer
-in the same call, which is the fastest way when later work depends on it.
+Choose a `wait` shorter than your shell tool’s time limit. If the shell allows
+120 seconds, try 100. Include it in `start` to get the first answer in the
+same call. Send `collect` with the remaining IDs until each task has finished.
+
+Some environments stop background workers when a command ends. If Ask detects
+this, it waits for all the listed tasks or the deadline and returns a `hint`.
+See [Resuming](sessions.md#resuming).
 
 ## From code
 
-The library takes the same requests and returns the same responses:
+The npm package takes the same requests and returns the same responses.
 
 ```ts
 import { handle, home } from "@arocomputer/ask"

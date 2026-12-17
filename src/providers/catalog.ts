@@ -21,7 +21,6 @@ type Entry = {
   env?: string[]
   npm?: string
   api?: string
-  doc?: string
   models: Record<string, ModelEntry>
 }
 
@@ -163,7 +162,7 @@ export function find(catalog: Catalog, name: string): Model {
 }
 
 /** A provider ask can talk to, with how many of its models can work as subagents. */
-export type ProviderInfo = { id: string; name: string; models: number; env: string[]; doc?: string }
+export type ProviderInfo = { id: string; name: string; models: number; env: string[] }
 
 /**
  * The models of one provider that ask can use, by name; ask's own providers keep their order,
@@ -185,7 +184,7 @@ export function usable(catalog: Catalog, provider: string): Model[] {
 /** Every provider with at least one usable model, by name. */
 export function providers(catalog: Catalog): ProviderInfo[] {
   return Object.values(catalog)
-    .map((p) => ({ id: p.id, name: p.name, models: usable(catalog, p.id).length, env: p.env ?? [], doc: p.doc }))
+    .map((p) => ({ id: p.id, name: p.name, models: usable(catalog, p.id).length, env: p.env ?? [] }))
     .filter((p) => p.models > 0)
     .sort((a, b) => a.name.localeCompare(b.name))
 }

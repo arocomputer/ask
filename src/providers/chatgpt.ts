@@ -60,7 +60,7 @@ export function signedIn(h: Home): boolean {
 }
 
 /** This machine's stable, opaque agent host id, made once. */
-export function hostId(h: Home): string {
+function hostId(h: Home): string {
   const path = join(h.root, "host.json")
   const saved = readJSON<{ id?: string }>(path, {}).id
   if (saved) return saved
