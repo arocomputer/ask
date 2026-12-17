@@ -1,15 +1,14 @@
-// Ask owns private ChatGPT account storage, token rotation locks, the host ID and
-// remote sign-in UX. Aro AI runs the authorization exchange and validates tokens.
+// Manage Ask's local ChatGPT registration, sign-in and token rotation.
 import { randomUUID } from "node:crypto"
-import * as plan from "@arocomputer/ai/chatgpt"
-import type { Account, Attempt } from "@arocomputer/ai/chatgpt"
-export { CallbackError, usagePage } from "@arocomputer/ai/chatgpt"
 import { mkdirSync, rmSync, statSync } from "node:fs"
 import { userInfo } from "node:os"
 import { join } from "node:path"
+import * as plan from "@arocomputer/ai/chatgpt"
+import type { Account, Attempt } from "@arocomputer/ai/chatgpt"
 import { readJSON, writeJSON, type Auth, type Home } from "../base/home.ts"
 
-/** The test override is restricted to a local issuer, just as in the shared client. */
+export { CallbackError, usagePage } from "@arocomputer/ai/chatgpt"
+
 function testOrigin() {
   const origin = process.env.ASK_CHATGPT_ORIGIN
   if (origin && !/^http:\/\/127\.0\.0\.1:\d+$/.test(origin)) throw new Error("Expected a local test issuer")
@@ -53,11 +52,7 @@ export function remote(env = process.env, platform = process.platform): boolean 
   return platform === "linux" && !env.DISPLAY && !env.WAYLAND_DISPLAY
 }
 
-/**
- * The command that forwards the sign-in port from the computer with the browser to this one,
- * when ask runs over SSH: with it running there, the browser's return to 127.0.0.1 reaches
- * ask's listener and nothing needs pasting. The host is the address the SSH client reached.
- */
+/** Forward the browser callback to Ask on the remote SSH host. */
 export function tunnel(port: number, env = process.env, user = userInfo().username): string | undefined {
   const [, , host, sshPort] = (env.SSH_CONNECTION ?? "").split(" ")
   if (!host) return undefined
@@ -66,7 +61,12 @@ export function tunnel(port: number, env = process.env, user = userInfo().userna
 
 /** Save only a validated sign-in, leaving an existing account intact on failure. */
 export async function begin(h: Home): Promise<Attempt> {
-  const attempt = await plan.begin({ app: "Ask", hostId: hostId(h), previous: account(h), testOrigin: testOrigin() })
+  const attempt = await plan.begin({
+    app: "Ask",
+    hostId: hostId(h),
+    previous: account(h),
+    testOrigin: testOrigin(),
+  })
   return {
     ...attempt,
     async finish(address) {
@@ -79,18 +79,14 @@ export async function begin(h: Home): Promise<Attempt> {
 
 const lockStale = 30_000
 
-/**
- * A current access token, renewed when it expires within five minutes or `renew` says the
- * last one was refused. Renewal holds a lock shared by every ask process and reads the record
- * again inside it, so a rotated refresh token is never used twice.
- */
+/** Recheck inside the cross-process lock so concurrent tasks share one refresh. */
 export async function access(h: Home, renew = false): Promise<string> {
   const fresh = (a: Account | undefined) => !!a?.access_token && (a.expires_at ?? 0) - Date.now() > 5 * 60_000
   const before = account(h)
   if (!before?.refresh_token) throw new Error("not signed in to ChatGPT; run ask settings to sign in")
   if (!renew && fresh(before)) return before.access_token!
   const lock = join(h.root, "chatgpt.lock")
-  for (const end = Date.now() + 60_000; ; ) {
+  for (const end = Date.now() + 60_000; ;) {
     try {
       mkdirSync(lock)
       break
@@ -110,7 +106,11 @@ export async function access(h: Home, renew = false): Promise<string> {
       next = await plan.refresh(now, testOrigin())
     } catch (err) {
       const code = (err as { code?: string }).code ?? ""
-      if (/invalid_grant|invalid_refresh_token|token_expired|refresh_token_(expired|invalidated|reused)/.test(code)) {
+      if (
+        /invalid_grant|invalid_refresh_token|token_expired|refresh_token_(expired|invalidated|reused)/.test(
+          code,
+        )
+      ) {
         save(h, { ...now, access_token: undefined, refresh_token: undefined, expires_at: undefined })
         throw new Error("the ChatGPT sign-in has ended; run ask settings to sign in again")
       }
@@ -123,10 +123,7 @@ export async function access(h: Home, renew = false): Promise<string> {
   }
 }
 
-/**
- * Signs out: revokes the renewable session with OpenAI, then forgets the tokens, keeping the
- * client id for the next sign-in. Resolves false when OpenAI couldn't confirm the revocation.
- */
+/** Keep the registration for the next sign-in. Return whether revocation succeeded. */
 export async function signOut(h: Home): Promise<boolean> {
   const a = account(h)
   if (!a) return true
@@ -135,7 +132,6 @@ export async function signOut(h: Home): Promise<boolean> {
   return revoked
 }
 
-/** A model the account may use, as OpenAI lists it for this sign-in. */
 export type PlanModel = { slug: string; name: string }
 
 /** The account's models, from the cache when it is under a day old, else fetched and cached. */

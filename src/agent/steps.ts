@@ -1,7 +1,7 @@
 // What a subagent did, in a few words per step, read from its transcript: tool calls like
 // "read src/a.ts:40" or "shell npm test", and failed tool results.
 
-import type { Message } from "../providers/stream.ts"
+import type { Message } from "../providers/client.ts"
 import { clean } from "../base/term.ts"
 
 /** A tool call in a few words. */

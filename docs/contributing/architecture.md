@@ -10,7 +10,7 @@ which `test/rules.test.ts` checks. `test/` mirrors `src/`, one file per area.
 | Layer | Holds |
 | --- | --- |
 | `base/` | Nothing particular to ask: `home` (the folder, its files and their shapes), `term`, `input`, `git`, `version` |
-| `providers/` | Model selection and cache (`catalog`), shared provider types and retries (`stream`), private ChatGPT account storage and locking (`chatgpt`). Aro AI handles protocols and OAuth exchanges. |
+| `providers/` | Model selection and cache (`catalog`), model connections and retries (`client`), private ChatGPT account storage and locking (`chatgpt`). Aro AI handles protocols and OAuth exchanges. |
 | `sandbox/` | Confining tools: `policy` (what they may touch), `linux` (ask.sandbox and bubblewrap), `macos` (Seatbelt), `address` (public-address checks), `confine` (per-turn execution) |
 | `agent/` | ask's own loop: `loop`, `tools`, `fetch`, `search` (ask's own web search: DuckDuckGo, its lite page, Mwmbl, Wikipedia), `system` (the prompt), `steps` (a turn's steps in a few words) |
 | `harnesses/` | Other agents: `harness` (the contract, running a CLI, history handoff, loading extensions), `claude`, `codex`, `extensions` (what is on, the calling conversation), `skill` |

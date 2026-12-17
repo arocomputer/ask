@@ -2,7 +2,7 @@
 // helper or the turn's own model; `large` is the turn's own. Their usage belongs to the turn.
 
 import type { Sandbox } from "../sandbox/confine.ts"
-import type { Usage } from "../providers/stream.ts"
+import type { Usage } from "../providers/client.ts"
 
 export type Context = {
   dir: string

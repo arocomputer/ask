@@ -10,7 +10,8 @@ import { after, describe, test } from "node:test"
 import { access, begin, remote, signedIn, signOut, tunnel } from "../../src/providers/chatgpt.ts"
 import { home, readJSON, type Auth } from "../../src/base/home.ts"
 import { catalog, credential } from "../../src/sessions/models.ts"
-import { connect, find } from "../../src/providers/catalog.ts"
+import { connect } from "../../src/providers/client.ts"
+import { find } from "../../src/providers/catalog.ts"
 import { run } from "../../src/agent/loop.ts"
 
 /**
