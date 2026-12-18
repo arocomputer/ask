@@ -1,4 +1,4 @@
-name: Release
+name: release
 
 # A tag vX.Y.Z on main releases ask: the same checks as CI, archives for macOS and Linux with
 # checksums and build provenance, notes from CHANGELOG.md, the npm package, the formula in Aro's
@@ -84,7 +84,7 @@ jobs:
           npm pack --pack-destination "$RUNNER_TEMP/dist"
           echo "Dry run: $TAG builds; nothing was tagged or published."
 
-  check:
+  verify:
     env:
       GIT_CONFIG_NOSYSTEM: "1"
       GIT_CONFIG_GLOBAL: /dev/null
@@ -122,8 +122,8 @@ jobs:
           bash <(curl -fsSL https://raw.githubusercontent.com/rhysd/actionlint/v1.7.12/scripts/download-actionlint.bash) 1.7.12 "$RUNNER_TEMP"
           "$RUNNER_TEMP/actionlint"
 
-  release:
-    needs: check
+  publish:
+    needs: verify
     runs-on: ubuntu-latest
     # Everything that publishes runs here, after the owner approves the Release environment;
     # npm accepts a publish only from this workflow in it.
@@ -202,7 +202,7 @@ jobs:
           token: ${{ secrets.BOT_TOKEN }}
 
   install:
-    needs: release
+    needs: publish
     strategy:
       matrix:
         os: [ubuntu-latest, macos-latest]

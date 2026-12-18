@@ -1,12 +1,12 @@
 # Publishes the user guides and changelog on aro.computer. When docs/ or
 # CHANGELOG.md change on main, this asks the site (arocomputer/www) to run its
-# Sync docs workflow, which copies them, checks every link, and ships them once
+# sync workflow, which copies them, checks every link, and ships them once
 # the site's CI passes; no one reviews the site's side. Its hourly run catches
 # anything this misses.
 #
 # BOT_TOKEN is thearobot's token, in the Automations environment that only main
 # can use. Sending the signal is all it does here.
-name: Publish docs
+name: docs
 
 on:
   push:
