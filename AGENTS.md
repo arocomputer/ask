@@ -7,7 +7,7 @@ or Bun.
 ## Commands
 
 ```sh
-bun install --frozen-lockfile            # install the pinned client and development tools
+bun install --frozen-lockfile            # install the pinned client, development tools and pre-commit hook
 npm run check                            # the typecheck
 npm test                                 # every test, under Node and then Bun
 node --test test/cli.test.ts             # one area; --test-name-pattern="..." for one behavior
