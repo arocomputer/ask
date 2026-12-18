@@ -40,7 +40,7 @@ const keyPages: Record<string, { page: string; where?: string; prefix?: string }
   mistral: { page: "https://console.mistral.ai/api-keys", where: "Create new key" },
   groq: { page: "https://console.groq.com/keys", where: "Create API Key", prefix: "gsk_" },
   togetherai: { page: "https://api.together.ai/settings/api-keys", where: "Create API key" },
-  "fireworks-ai": { page: "https://app.fireworks.ai/account/api-keys", where: "Create API key", prefix: "fw_" },
+  "fireworks-ai": { page: "https://app.fireworks.ai/settings/users/api-keys", where: "Create API key", prefix: "fw_" },
   cerebras: { page: "https://cloud.cerebras.ai", where: "API Keys in the sidebar", prefix: "csk-" },
   zai: { page: "https://z.ai/manage-apikey/apikey-list", where: "Add new API key" },
   moonshotai: { page: "https://platform.kimi.ai/console/api-keys", where: "Create API Key", prefix: "sk-" },
