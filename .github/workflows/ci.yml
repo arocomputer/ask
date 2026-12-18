@@ -42,6 +42,8 @@ jobs:
         with:
           node-version: 24
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version-file: .bun-version
       - run: bun install --frozen-lockfile
       - name: Install Linux sandbox prerequisite
         if: runner.os == 'Linux'
@@ -59,7 +61,7 @@ jobs:
           "$RUNNER_TEMP/ask-npm/node_modules/.bin/ask" --version
       - name: Check the shell scripts
         if: runner.os == 'Linux'
-        run: shellcheck install.sh .github/release/*.sh .github/ci/*.sh
+        run: shellcheck install.sh .github/release/*.sh .github/ci/*.sh .github/rulesets/*.sh
       - name: Check the workflows
         if: runner.os == 'Linux'
         run: |
@@ -72,6 +74,17 @@ jobs:
           .github/release/package.sh v0.0.0 "$RUNNER_TEMP/ask-release"
           .github/release/formula.sh v0.0.0 "$RUNNER_TEMP/ask-release/checksums.txt" > "$RUNNER_TEMP/ask.rb"
           ruby -c "$RUNNER_TEMP/ask.rb"
+      - name: Check dependencies for known vulnerabilities
+        if: matrix.name == 'Linux'
+        run: bun audit
+      # Checks and builds must not leave files behind that a commit forgot.
+      - name: Require a clean checkout
+        run: |
+          changes=$(git status --porcelain)
+          if [ -n "$changes" ]; then
+            printf '%s\n' "$changes"
+            exit 1
+          fi
       # The installer people run, against the latest release.
       - run: sh install.sh --dir "$RUNNER_TEMP/ask" && "$RUNNER_TEMP/ask/ask" --version
 
