@@ -68,6 +68,7 @@ jobs:
       - if: inputs.dry_run
         uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
+          bun-version-file: .bun-version
           no-cache: true
       - name: Build the release without publishing it
         if: inputs.dry_run
@@ -103,6 +104,7 @@ jobs:
           node-version: 24
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
+          bun-version-file: .bun-version
           no-cache: true
       - uses: arocomputer/actions/release/check@ceff4388236829acfaec7a09a4b283adfb2ea2de # release/check/v1.0.0
         with:
@@ -125,7 +127,9 @@ jobs:
     runs-on: ubuntu-latest
     # Everything that publishes runs here, after the owner approves the Release environment;
     # npm accepts a publish only from this workflow in it.
-    environment: Release
+    environment:
+      name: Release
+      url: https://github.com/${{ github.repository }}/releases/tag/${{ github.ref_name }}
     permissions:
       contents: write
       id-token: write
@@ -140,6 +144,7 @@ jobs:
           node-version: 24
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
+          bun-version-file: .bun-version
           no-cache: true
       - run: bun install --frozen-lockfile
       - name: Build and verify archives and checksums

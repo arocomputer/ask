@@ -14,6 +14,7 @@ node --test test/cli.test.ts             # one area; --test-name-pattern="..." f
                                          # (the sandbox tests compile native/sandbox.c with cc)
 bun src/cli.ts doctor                    # run this checkout (node src/cli.ts works too)
 .github/release/release.sh vX.Y.Z        # prepare a changelog PR, then dispatch the checked main commit
+sh .github/rulesets/check.sh             # compare main's live ruleset with .github/rulesets/main.json
 ```
 
 `ask -h`, `ask COMMAND -h` and `ask -h requests` are the contract for commands and requests.
@@ -31,6 +32,7 @@ bun src/cli.ts doctor                    # run this checkout (node src/cli.ts wo
 | Change Linux confinement | `native/sandbox.c` and [sandbox design](docs/contributing/sandbox.md) |
 | Exercise a command or provider | `test/cli.test.ts` and `test/fake.ts` |
 | Package a release | `.github/release/` and [release guide](docs/contributing/releases.md) |
+| Change how main is protected | `.github/rulesets/main.json`, then the same change on GitHub, then `check.sh` |
 
 The [architecture guide](docs/contributing/architecture.md) maps import layers.
 `test/` mirrors `src/`. A file can import from its own layer and those below it.
