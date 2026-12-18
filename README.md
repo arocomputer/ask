@@ -101,4 +101,4 @@ For the interface in your installed version, use `ask -h` and `ask -h requests`.
 
 <br>
 
-<p align="center"><sub>MIT · <a href="https://github.com/arocomputer/ask">github.com/arocomputer/ask</a></sub></p>
+<p align="center"><sub>MIT · <a href="TRADEMARKS.md">Trademarks</a> · <a href="https://github.com/arocomputer/ask">github.com/arocomputer/ask</a></sub></p>
