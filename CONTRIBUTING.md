@@ -29,4 +29,4 @@ To report an issue, include your operating system, what you ran, what you expect
 happened, with the output of `ask --version` and `ask doctor`; redact private paths, prompts and
 other sensitive details before sharing them.
 
-By contributing you agree that your work is licensed under the MIT license of this project.
+By contributing you agree that your work is licensed under this project's Apache License 2.0 (section 5).

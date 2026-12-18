@@ -57,7 +57,7 @@ cat <<RUBY
 class Ask < Formula
   desc "Hand tasks to subagents that work in the background"
   homepage "https://github.com/arocomputer/ask"
-  license all_of: ["MIT", "LGPL-2.1-or-later", "BSD-3-Clause"]
+  license all_of: ["Apache-2.0", "LGPL-2.1-or-later", "BSD-3-Clause"]
 
   livecheck do
     url :stable
