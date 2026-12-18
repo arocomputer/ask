@@ -8,7 +8,7 @@ You need Node 24 or newer, Bun, git and a POSIX shell; shellcheck and actionlint
 scripts and workflows, as CI does.
 
 ```sh
-bun install                 # once: TypeScript and Node's types
+bun install                 # once: TypeScript, Node's types and the pre-commit hook
 npm run check && npm test   # before a pull request; CI runs the same, on Linux and macOS
 ```
 
