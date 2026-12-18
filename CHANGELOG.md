@@ -24,6 +24,7 @@ Shared model clients
 ### Fixed
 
 - Ask stops before running tools on broken streams or duplicate call IDs. It reports refusals and pauses separately and flags incomplete token counts in `ask show`.
+- `ask settings` links to Fireworks AI's API key page at its new address.
 
 ## v0.1.0 · 2026-12-17
 

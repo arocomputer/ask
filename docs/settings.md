@@ -162,7 +162,7 @@ curated API-key providers in the setup menu.
 | Mistral | [console.mistral.ai/api-keys](https://console.mistral.ai/api-keys) | |
 | Groq | [console.groq.com/keys](https://console.groq.com/keys) | `gsk_` |
 | Together AI | [api.together.ai/settings/api-keys](https://api.together.ai/settings/api-keys) | |
-| Fireworks AI | [app.fireworks.ai/account/api-keys](https://app.fireworks.ai/account/api-keys) | `fw_` |
+| Fireworks AI | [app.fireworks.ai/settings/users/api-keys](https://app.fireworks.ai/settings/users/api-keys) | `fw_` |
 | Cerebras | [cloud.cerebras.ai](https://cloud.cerebras.ai), API Keys | `csk-` |
 | Z.AI | [z.ai/manage-apikey/apikey-list](https://z.ai/manage-apikey/apikey-list) | |
 | Moonshot AI | [platform.kimi.ai/console/api-keys](https://platform.kimi.ai/console/api-keys) | `sk-` |
