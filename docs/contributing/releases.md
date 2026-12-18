@@ -96,8 +96,6 @@ credentials or publishes anything.
 
 - `curl -fsSL https://raw.githubusercontent.com/arocomputer/ask/main/install.sh | sh`: `install.sh` from main, which downloads
   the latest release and checks its checksum.
-- `brew install arocomputer/tap/ask`: from Aro's tap. `tap_migrations.json` here tells anyone who
-  installed from this repository's old tap, on their next `brew update`, that Ask has moved and
-  how to follow it; Homebrew won't move them to a third-party tap on its own.
+- `brew install arocomputer/tap/ask`: from Aro's tap.
 - `npm install -g @arocomputer/ask`, once the package is published to npm; no workflow publishes
   it yet.

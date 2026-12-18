@@ -49,15 +49,6 @@ brew install arocomputer/tap/ask
 
 Each release updates the formula, so `brew upgrade ask` brings the latest.
 
-If you installed Ask from its own repository’s tap before, `brew update` tells you it has moved.
-Move it over with:
-
-```sh
-brew tap arocomputer/tap
-brew trust arocomputer/tap/ask
-brew reinstall ask
-```
-
 ## npm
 
 ```sh
