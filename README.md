@@ -6,7 +6,7 @@
 <p align="center">
   <a href="https://github.com/arocomputer/ask/releases/latest"><img src="https://img.shields.io/github/v/release/arocomputer/ask?style=flat-square&color=f2611d&label=release" alt="Release"></a>
   <a href="https://github.com/arocomputer/ask/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/arocomputer/ask/ci.yml?branch=main&style=flat-square&color=f2611d&label=ci" alt="CI"></a>
-  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-f2611d?style=flat-square" alt="MIT"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-f2611d?style=flat-square" alt="Apache-2.0"></a>
 </p>
 
 ```sh
@@ -101,4 +101,4 @@ For the interface in your installed version, use `ask -h` and `ask -h requests`.
 
 <br>
 
-<p align="center"><sub>MIT · <a href="TRADEMARKS.md">Trademarks</a> · <a href="https://github.com/arocomputer/ask">github.com/arocomputer/ask</a></sub></p>
+<p align="center"><sub>Apache-2.0 · <a href="TRADEMARKS.md">Trademarks</a> · <a href="https://github.com/arocomputer/ask">github.com/arocomputer/ask</a></sub></p>

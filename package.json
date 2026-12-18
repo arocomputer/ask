@@ -2,7 +2,7 @@
   "name": "@arocomputer/ask",
   "version": "0.1.0-dev",
   "description": "Hand tasks to subagents",
-  "license": "MIT",
+  "license": "Apache-2.0",
   "type": "module",
   "repository": "github:arocomputer/ask",
   "engines": {
