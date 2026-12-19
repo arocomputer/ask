@@ -45,7 +45,7 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y bubblewrap
       - name: Require working confinement
         run: node --input-type=module -e 'import { support } from "./src/sandbox/confine.ts"; const s = support(); console.log(s); if (!s.ok) process.exit(1)'
-      - run: npm run check
+      - run: bun run check
       # The same tests under both runtimes ask supports.
       - run: node --test 'test/**/*.test.ts'
       - run: bun test --parallel ./test/

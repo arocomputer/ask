@@ -55,6 +55,8 @@ Each release updates the formula, so `brew upgrade ask` brings the latest.
 npm install -g @arocomputer/ask
 ```
 
+`bun add -g @arocomputer/ask` installs the same package. Either way, Ask runs on Node.js 24 or newer.
+
 The same package is a library. The function in `import { handle } from "@arocomputer/ask"` takes the requests
 described in [Requests](requests.md) and returns the same responses.
 

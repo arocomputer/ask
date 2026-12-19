@@ -227,7 +227,7 @@ function usage(home: string) {
     names = readdirSync(join(home, "sessions"))
   } catch {}
   const sessions = names.map((n) => JSON.parse(readFileSync(join(home, "sessions", n, "session.json"), "utf8")))
-  const starts = sessions.map((s) => Date.parse(s.created)).sort()
+  const starts = sessions.map((s) => Date.parse(s.created)).sort((a, b) => a - b)
   return {
     sessions: sessions.length,
     ids: names,
