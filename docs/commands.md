@@ -29,8 +29,6 @@ Name a provider to see its full list. Use `--refresh` to update the catalog now.
 ask sessions
 ask sessions --all --limit 5
 ask show k3f9a2
-ask legacy
-ask legacy k3f9a2 --transcript
 ```
 
 **ask sessions** lists up to 20 recent sessions from this repository or folder.
@@ -38,9 +36,6 @@ Use `-a` or `--all` for every location and `-L N` or `--limit N` to change the c
 
 **ask show ID** prints prompts, answers, activity and changed files.
 Replace the example ID with one from [your sessions](sessions.md).
-
-**ask legacy** lists [Go-era sessions](migration.md). Supply an ID to print its original
-record as JSON. Add `--transcript` to read the native transcript.
 
 ## Integrations and tools
 

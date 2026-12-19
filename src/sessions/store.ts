@@ -45,8 +45,6 @@ export type Turn = {
   changes?: Change[]
   /** Commits a write turn made on top of where it started. */
   commits?: number
-  /** Legacy cleanup report, retained for reading older turns. */
-  reverted?: string[]
 }
 
 /**

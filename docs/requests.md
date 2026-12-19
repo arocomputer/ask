@@ -108,7 +108,6 @@ A successful request returns a `tasks` array. Check each task’s own state befo
 | `changes` | A write task changed files. Each entry has a `path` and `change` (added, modified or deleted). |
 | `commits` | The number of commits if a task made any. |
 | `changesError` | Git inspection failed. The list may be incomplete even on success. |
-| `reverted` | Paths restored by older versions. New built-in turns protect Git metadata during execution. |
 | `worktree` | The `path` and `branch` of a separate checkout. |
 | `activity` | The latest step while running or retrying. |
 | `retrying` | Why Ask is retrying a provider request. |
