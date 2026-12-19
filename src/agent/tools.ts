@@ -218,7 +218,7 @@ const grep: Tool = {
     try {
       re = new RegExp(source)
     } catch (err) {
-      throw new Error(`bad regular expression: ${(err as Error).message}`)
+      throw new Error(`bad regular expression: ${(err as Error).message}`, { cause: err })
     }
     const path = await resolve(dir, str(args, "path"))
     const root = await realpath(dir)
@@ -429,9 +429,13 @@ export function matcher(glob: string): (path: string) => boolean {
       } else re += ".*"
     } else if (c === "*") re += "[^/]*"
     else if (c === "?") re += "[^/]"
-    else if (c === "{") (depth++, (re += "(?:"))
-    else if (c === "}" && depth) (depth--, (re += ")"))
-    else if (c === "," && depth) re += "|"
+    else if (c === "{") {
+      depth++
+      re += "(?:"
+    } else if (c === "}" && depth) {
+      depth--
+      re += ")"
+    } else if (c === "," && depth) re += "|"
     else re += c.replace(/[.+^$()|[\]\\]/g, "\\$&")
   }
   const test = new RegExp(`^${re}$`)

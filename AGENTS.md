@@ -8,7 +8,8 @@ or Bun.
 
 ```sh
 bun install --frozen-lockfile            # install the pinned client, development tools and pre-commit hook
-npm run check                            # the typecheck
+npm run check                            # the typecheck (bun check)
+npm run lint                             # bun lint; its rules are in bunfig.toml
 npm test                                 # every test, under Node and then Bun
 node --test test/cli.test.ts             # one area; --test-name-pattern="..." for one behavior
                                          # (the sandbox tests compile native/sandbox.c with cc)

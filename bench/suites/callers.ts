@@ -200,7 +200,10 @@ function drive(name: string, model: string, arm: Arm, prompt: string, dir: strin
     child.stdout.setEncoding("utf8").on("data", (d: string) => {
       if (trace) appendFileSync(trace, d, { mode: 0o600 })
       buffer += d
-      for (let nl = buffer.indexOf("\n"); nl >= 0; nl = buffer.indexOf("\n")) take(buffer.slice(0, nl)), (buffer = buffer.slice(nl + 1))
+      for (let nl = buffer.indexOf("\n"); nl >= 0; nl = buffer.indexOf("\n")) {
+        take(buffer.slice(0, nl))
+        buffer = buffer.slice(nl + 1)
+      }
     })
     const timer = setTimeout(() => {
       t.error ??= `${cmd} timed out`

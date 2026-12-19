@@ -26,7 +26,7 @@ function filter<T>(items: Item<T>[], query: string): Item<T>[] {
  * bare Esc at the end of what arrived is the Esc key.
  */
 export function split(data: string): string[] {
-  return data.match(/\x1b\[[0-?]*[ -\/]*[@-~]|\x1bO.|\x1b[^\x1b]?|[\s\S]/gu) ?? []
+  return data.match(/\x1b\[[0-?]*[ -/]*[@-~]|\x1bO.|\x1b[^\x1b]?|[\s\S]/gu) ?? []
 }
 
 /**
