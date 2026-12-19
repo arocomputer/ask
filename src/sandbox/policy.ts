@@ -29,13 +29,16 @@ export function within(path: string, root: string): boolean {
   return r === "" || (r !== ".." && !r.startsWith(`..${sep}`) && !isAbsolute(r))
 }
 
+/** Toolchain managers whose shims on PATH need their own folder too. */
+const managers = [".rustup", ".cargo", ".nvm", ".bun", ".deno", ".pyenv", ".volta"].map((d) => join(home, d))
+
 /**
  * Folders a command may read besides the system's own: each folder on PATH and, for one named
  * bin, the installation it belongs to (a Homebrew prefix, a Node version, a package), so tools
  * work through their symlinks. Never the home folder itself, anything holding it, or ~/.local,
- * where other programs keep their data.
+ * where other programs keep their data. `also` names more to add under the same rules.
  */
-export function toolchains(path = process.env.PATH ?? ""): string[] {
+export function toolchains(path = process.env.PATH ?? "", also = managers): string[] {
   const out = new Set<string>()
   const add = (dir: string) => {
     let real: string
@@ -50,8 +53,7 @@ export function toolchains(path = process.env.PATH ?? ""): string[] {
     }
   }
   for (const dir of path.split(delimiter)) if (isAbsolute(dir)) add(dir)
-  // Toolchain managers whose shims on PATH need their own folder too.
-  for (const d of [".rustup", ".cargo", ".nvm", ".bun", ".deno", ".pyenv", ".volta"]) if (existsSync(join(home, d))) add(join(home, d))
+  for (const dir of also) add(dir)
   return [...out]
 }
 

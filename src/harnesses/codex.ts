@@ -5,20 +5,21 @@
 // the task's folder, the system and the toolchains on PATH, and nothing else (the home folder
 // stays hidden); a write task may also write the folder and temp folders. No network for
 // commands; the model searches with OpenAI's hosted search from its index ("cached"), which
-// runs on OpenAI's side. Codex
-// keeps .git read-only, so a Codex write task changes files but can't commit. One Codex thread
-// backs a run of codex/ turns: `exec` on the first, `exec resume THREAD` after. codex/default
-// uses Codex's own default model. Markers Codex puts in its children's environment are
-// removed, so the Codex ask starts doesn't take itself for part of the thread that called ask.
+// runs on OpenAI's side. Codex keeps .git read-only, so a Codex write task changes files but
+// can't commit. One Codex thread backs a run of codex/ turns: `exec` on the first, `exec
+// resume THREAD` after. codex/default uses Codex's own default model. Markers Codex puts in
+// its children's environment are removed, so the Codex ask starts doesn't take itself for
+// part of the thread that called ask.
 // Explicit sandbox:false replaces the permission profile with account-level access; read-only
 // task intent is then an instruction, not an OS boundary.
 
 import { spawnSync } from "node:child_process"
-import { mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs"
+import { existsSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
-import { basename, delimiter, dirname, isAbsolute, join, relative, sep } from "node:path"
-import { before, environment, execute, failure, home, locate, tidy, type Harness, type Outcome, type Run, type Settings } from "./harness.ts"
+import { dirname, join } from "node:path"
+import { before, carryOn, environment, execute, failure, home, locate, tidy, type Harness, type Outcome, type Run, type Settings } from "./harness.ts"
 import type { Message, Usage } from "../providers/client.ts"
+import { gitDir, toolchains as onPath } from "../sandbox/policy.ts"
 import { framing } from "../agent/system.ts"
 
 const install = "https://developers.openai.com/codex/cli"
@@ -45,39 +46,9 @@ function recent(v: number[] | undefined): boolean {
   return true
 }
 
-/**
- * Folders a command may read besides the system's own: each folder on PATH and, for one named
- * bin, the installation it belongs to (Homebrew's prefix, a Node version, Codex's package), so
- * tools work through their symlinks. Never the home folder itself, anything holding it, or
- * ~/.local, where other programs keep their data.
- */
-export function toolchains(cli: string, path = process.env.PATH ?? ""): string[] {
-  const out = new Set<string>()
-  const add = (dir: string) => {
-    let real: string
-    try {
-      real = realpathSync(dir)
-    } catch {
-      return
-    }
-    for (const d of basename(real) === "bin" ? [real, dirname(real)] : [real]) {
-      const r = relative(d, home)
-      if (d === sep || r === "" || !r.startsWith("..") || d === join(home, ".local")) continue
-      out.add(d)
-    }
-  }
-  for (const dir of path.split(delimiter)) if (isAbsolute(dir)) add(dir)
-  try {
-    add(dirname(realpathSync(cli)))
-  } catch {}
-  return [...out]
-}
-
-/** The repository's shared .git folder, when it lies outside the task's folder (a worktree, a subfolder). */
-function gitDir(dir: string): string | undefined {
-  const out = spawnSync("git", ["rev-parse", "--path-format=absolute", "--git-common-dir"], { cwd: dir, encoding: "utf8", env: { ...process.env, GIT_OPTIONAL_LOCKS: "0" } })
-  const common = out.status === 0 ? out.stdout.trim() : ""
-  return common && relative(dir, common).startsWith("..") ? common : undefined
+/** What a command may read besides the system's own folders: the toolchains on PATH, and Codex's package. */
+export function toolchains(cli: string, path?: string): string[] {
+  return onPath(path, existsSync(cli) ? [dirname(realpathSync(cli))] : [])
 }
 
 /** The filesystem rules of ask's permission profile, as a TOML inline table. */
@@ -103,14 +74,11 @@ export function invocation(r: Run, readable: string[], schemaFile?: string): str
   return [...head, ...(r.settings.args ?? []), "-"]
 }
 
-
 /** A shell command without the `zsh -lc "..."` wrapper Codex reports it in. */
 function bare(command: string): string {
   const m = /^\S*(?:ba|z)?sh -lc (["'])([\s\S]*)\1$/.exec(command.trim())
   return m ? m[2] : command
 }
-
-const carryOn = "Carry on with the task where you left off, and finish it."
 
 const codex: Harness = {
   name: "codex",

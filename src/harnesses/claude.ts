@@ -7,21 +7,23 @@
 // them, and ignores every settings file, so neither the user's nor a repository's settings can
 // change the run. Also: no hooks, no MCP servers (strict, empty config), no slash commands, no
 // auto memory, no background tasks, and nothing that would prompt (--permission-prompts none
-// refuses it). A read-only task gets Read, Grep, Glob and WebSearch (Anthropic's hosted search,
-// which runs on their side, not here). A write task also gets Edit, Write and Bash; where Claude Code's sandbox can run (macOS, or Linux with bubblewrap and
-// socat), Bash runs in it, strictly: writes only to the folder and a temp folder, the home
-// folder unreadable, no network, no retrying outside it; where it can't, write tasks are
-// refused. Commands never get API keys from the
-// environment. Empty decoys its sandbox leaves in the folder are removed after each run. One Claude session backs a run of claude/ turns: --session-id on the first,
-// --resume after. Markers Claude Code puts in its children's environment are removed, so the
-// Claude ask starts doesn't take itself for part of the session that called ask.
+// refuses it). A read-only task gets Read, Grep, Glob and WebSearch (Anthropic's hosted
+// search, which runs on their side, not here). A write task also gets Edit, Write and Bash;
+// where Claude Code's sandbox can run (macOS, or Linux with bubblewrap and socat), Bash runs
+// in it, strictly: writes only to the folder and a temp folder, the home folder unreadable,
+// no network, no retrying outside it; where it can't, write tasks are refused. Commands
+// never get API keys from the environment. Empty decoys its sandbox leaves in the folder are
+// removed after each run. One Claude session backs a run of claude/ turns: --session-id on
+// the first, --resume after. Markers Claude Code puts in its children's environment are
+// removed, so the Claude ask starts doesn't take itself for part of the session that called
+// ask.
 // Explicit sandbox:false omits --restricted and disables Bash confinement; the selected tool
 // list and credential environment filtering remain in place.
 
 import { spawnSync } from "node:child_process"
 import { randomUUID } from "node:crypto"
 import { isAbsolute, join, relative } from "node:path"
-import { before, environment, execute, failure, home, locate, tidy, which, type Harness, type Outcome, type Run, type Settings } from "./harness.ts"
+import { before, carryOn, environment, execute, failure, home, locate, tidy, which, type Harness, type Outcome, type Run, type Settings } from "./harness.ts"
 import type { Message, Usage } from "../providers/client.ts"
 import { framing } from "../agent/system.ts"
 
@@ -115,8 +117,6 @@ function translate(name: string, input: Record<string, unknown>, dir: string): {
       return { name, arguments: JSON.stringify(input) }
   }
 }
-
-const carryOn = "Carry on with the task where you left off, and finish it."
 
 async function once(r: Run, session: string, resume: boolean): Promise<Outcome> {
   const messages: Message[] = [...r.messages, ...(r.prompt === undefined ? [] : [{ role: "user" as const, text: r.prompt }])]

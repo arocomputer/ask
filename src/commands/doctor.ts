@@ -7,7 +7,7 @@ import { fileURLToPath } from "node:url"
 import { find, providers, type Catalog } from "../providers/catalog.ts"
 import { readJSON, type Auth, type Config, type Home } from "../base/home.ts"
 import { catalog, credential } from "../sessions/models.ts"
-import { alive, latest, list } from "../sessions/store.ts"
+import { alive, latest, list, running } from "../sessions/store.ts"
 import { ago, heading, spinner, style, text } from "../base/term.ts"
 import { harnesses, settings } from "../harnesses/extensions.ts"
 import { broken } from "../harnesses/harness.ts"
@@ -117,7 +117,7 @@ export async function run(h: Home, argv: string[]): Promise<number> {
 
   const ps = await output("ps", ["-p", String(process.pid), "-o", "command="])
   add(ps ? { mark: "ok", name: "Processes", detail: "worker identities can be checked" } : { mark: "fail", name: "Processes", detail: "ps is unavailable", fix: "install procps on Linux, or restore the system ps command on macOS" })
-  const lost = ps ? list(h).filter((s) => ["running", "retrying"].includes(latest(s).state) && !alive(s)) : []
+  const lost = ps ? list(h).filter((s) => running(latest(s)) && !alive(s)) : []
   if (lost.length) add({ mark: "warn", name: "Sessions", detail: `${lost.length} ended without their worker: ${lost.slice(0, 3).map((s) => s.id).join(", ")}${lost.length > 3 ? ", …" : ""}`, fix: "ask show ID tells you why; continue them to try again" })
 
   return out.some((l) => l.mark === "fail") ? 1 : 0
