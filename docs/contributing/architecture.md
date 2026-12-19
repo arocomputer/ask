@@ -83,7 +83,7 @@ Two more are kept by tests and review:
 ```sh
 bun install
 bun src/cli.ts doctor      # or node src/cli.ts
-npm run check && npm test  # the typecheck, then the tests under Node and Bun
+npm run check && npm run lint && npm test  # types, lint, then the tests under Node and Bun
 ```
 
 Set `ASK_HOME` to a scratch folder to keep a development build away from your sessions.

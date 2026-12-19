@@ -15,7 +15,7 @@ grep "  $archive\$" SHASUMS256.txt | sha256sum --check -
 tar -xf "$archive" --strip-components=1
 export BUN_INSTALL=/opt/bun
 export PATH="/opt/node/bin:$BUN_INSTALL/bin:$PATH"
-curl -fsSL https://bun.com/install | bash
+curl -fsSL https://bun.com/install | bash -s "bun-v$(cat /opt/ask/.bun-version)"
 useradd --create-home tester
 chown -R tester:tester /opt/ask
 su tester -s /bin/bash <<'CHECKS'
@@ -24,7 +24,7 @@ cd /opt/ask
 export PATH="/opt/node/bin:/opt/bun/bin:$PATH"
 export GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null
 bun install --frozen-lockfile
-npm run check
 node --input-type=module -e 'import { support } from "./src/sandbox/confine.ts"; const s = support(); console.log(s); if (!s.ok) process.exit(1)'
-npm test
+node --test 'test/sandbox/*.test.ts'
+bun test ./test/sandbox/
 CHECKS

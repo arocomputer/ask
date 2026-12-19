@@ -1,0 +1,5 @@
+# bun lint: Bun's default rules, less the ones Ask breaks on purpose.
+[lint.rules]
+"no-control-regex" = "off" # terminal escapes are matched by design
+"@typescript-eslint/no-explicit-any" = "off" # the benchmarks read other agents' untyped output
+"no-empty" = ["error", { allowEmptyCatch = true }]

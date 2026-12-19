@@ -115,7 +115,7 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y bubblewrap
       - run: npm run check
       - run: node --test 'test/**/*.test.ts'
-      - run: bun test ./test/
+      - run: bun test --parallel ./test/
       - run: shellcheck install.sh .github/release/*.sh
       - name: Check the workflows
         run: |

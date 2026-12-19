@@ -48,7 +48,7 @@ export async function load(
   } catch (err) {
     const cached = await read(path)
     if (cached) return cached
-    throw new Error(`cannot load the model catalog from ${opts.url ?? source}: ${(err as Error).message}`)
+    throw new Error(`cannot load the model catalog from ${opts.url ?? source}: ${(err as Error).message}`, { cause: err })
   }
 }
 

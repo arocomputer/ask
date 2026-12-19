@@ -17,7 +17,7 @@ function git(dir: string, args: string[], input?: string, required = false): str
     }).toString()
   } catch (err) {
     if (required && !/not a git repository/i.test(String((err as { stderr?: Buffer }).stderr ?? "")))
-      throw new Error(`cannot inspect Git state in ${dir}; check Git installation, repository ownership and configuration`)
+      throw new Error(`cannot inspect Git state in ${dir}; check Git installation, repository ownership and configuration`, { cause: err })
     return undefined
   }
 }

@@ -37,7 +37,7 @@ async function setup(replies: Reply[]) {
   return { fake, home, project, run, ask }
 }
 
-describe("cli", () => {
+describe("cli", { concurrency: 4 }, () => {
   test("empty model lists distinguish missing connections from unavailable selections", async () => {
     const { home, run } = await setup([])
     writeFileSync(join(home, "config.json"), JSON.stringify({ models: ["fake/missing"] }))
@@ -323,7 +323,7 @@ describe("cli", () => {
     const { run, home } = await setup([{ text: "unused" }])
     const r = await run(["settings-typo"])
     assert.equal(r.code, 2)
-    assert.match(r.stderr, /^error  unknown command "settings-typo"/)
+    assert.match(r.stderr, /^error {2}unknown command "settings-typo"/)
     assert.throws(() => readdirSync(join(home, "sessions")))
   })
 

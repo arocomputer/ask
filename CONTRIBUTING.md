@@ -9,7 +9,7 @@ scripts and workflows, as CI does.
 
 ```sh
 bun install                 # once: TypeScript, Node's types and the pre-commit hook
-npm run check && npm test   # before a pull request; CI runs the same, on Linux and macOS
+npm run check && npm run lint && npm test   # before a pull request; CI runs the same, on Linux and macOS
 ```
 
 `npm test` runs every test under Node, then under Bun. The tests use a fake provider and never
