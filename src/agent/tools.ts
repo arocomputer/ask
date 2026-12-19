@@ -66,7 +66,7 @@ async function isolated(tool: Tool, args: Args, ctx: Context): Promise<string> {
         if (bytes > 16 * 1024 * 1024) kill("output limit exceeded")
         else chunks.push(chunk)
       })
-      child.stderr.on("data", stderr.add)
+      child.stderr.on("data", (data: Buffer) => stderr.add(data))
       child.on("error", (err) => { failure = err.message })
       child.on("close", (code) => {
         clearTimeout(timer)
@@ -299,8 +299,8 @@ const shell: Tool = {
       const child = spawn(run.file, run.args, { cwd: dir, env: run.env, detached: true, stdio: ["ignore", "pipe", "pipe"] })
       const stdout = collector()
       const stderr = collector()
-      child.stdout.on("data", stdout.add)
-      child.stderr.on("data", stderr.add)
+      child.stdout.on("data", (data: Buffer) => stdout.add(data))
+      child.stderr.on("data", (data: Buffer) => stderr.add(data))
       let ended = ""
       const kill = (why: string) => {
         if (ended) return
@@ -358,7 +358,7 @@ function collector() {
       if (whole && whole.length <= limit) return whole.toString("utf8")
       const start = (whole ?? head).subarray(0, limit / 4)
       const end = (whole ?? tail).subarray(-(limit - start.length))
-      return `${start}\n[${total - start.length - end.length} bytes cut]\n${end}`
+      return `${start.toString()}\n[${total - start.length - end.length} bytes cut]\n${end.toString()}`
     },
   }
 }

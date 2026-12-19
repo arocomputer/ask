@@ -10,7 +10,7 @@ import type { Tool } from "../../src/agent/tools.ts"
 import type { Suite } from "../suite.ts"
 
 /** Warm each operation once, then measure independent samples in milliseconds. */
-async function measure(reps: number, run: () => unknown | Promise<unknown>) {
+async function measure(reps: number, run: () => unknown) {
   await run()
   const samples: number[] = []
   for (let i = 0; i < reps; i++) { const start = performance.now(); await run(); samples.push(performance.now() - start) }

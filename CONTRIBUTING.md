@@ -9,10 +9,10 @@ scripts and workflows, as CI does.
 
 ```sh
 bun install                 # once: TypeScript, Node's types and the pre-commit hook
-npm run check && npm run lint && npm test   # before a pull request; CI runs the same, on Linux and macOS
+bun run check && bun run lint && bun run test   # before a pull request; CI runs the same, on Linux and macOS
 ```
 
-`npm test` runs every test under Node, then under Bun. The tests use a fake provider and never
+`bun run test` runs every test under Node, then under Bun. The tests use a fake provider and never
 call a network or a real model.
 
 - [AGENTS.md](AGENTS.md): commands, where things live, conventions.
