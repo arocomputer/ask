@@ -10,7 +10,7 @@ updates:
     directory: /
     patterns: ["*"]
     multi-ecosystem-group: dependencies
-  - package-ecosystem: npm
+  - package-ecosystem: bun
     labels: [dependencies]
     directory: /
     patterns: ["*"]
