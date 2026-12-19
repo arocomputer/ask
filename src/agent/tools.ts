@@ -130,12 +130,18 @@ export function secret(path: string): boolean {
   return /^\.env(\..+)?$/.test(name) && !/\.(example|sample|template|dist|defaults)$/.test(name)
 }
 
-/** Read one regular, singly linked file; aliases cannot bypass the environment-file guard. */
-async function contents(path: string): Promise<Buffer> {
+/** Where package managers hard-link files from a store they share between projects. */
+const packages = /[\\/](node_modules|site-packages)[\\/]/
+
+/**
+ * Read one regular, singly linked file; aliases cannot bypass the environment-file guard.
+ * `shared` also takes an installed package's, for reading only: an edit would reach its store.
+ */
+async function contents(path: string, shared = false): Promise<Buffer> {
   const file = await open(path, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK)
   try {
     const info = await file.stat()
-    if (!info.isFile() || info.nlink !== 1) throw new Error("only regular files without hard-link aliases can be read")
+    if (!info.isFile() || (info.nlink !== 1 && !(shared && packages.test(path)))) throw new Error("only regular files without hard-link aliases can be read")
     return await file.readFile()
   } finally { await file.close() }
 }
@@ -153,7 +159,7 @@ const read: Tool = {
   async run(args, { dir }) {
     const path = await resolve(dir, str(args, "path"))
     if (secret(path)) throw new Error(`${str(args, "path")} is an environment file, which holds secrets, so read doesn't open it; its example, like .env.example, is fine`)
-    const b = await contents(path)
+    const b = await contents(path, true)
     if (b.subarray(0, 8192).includes(0)) return `${str(args, "path")} is a binary file of ${b.length} bytes`
     const lines = b.toString("utf8").split("\n")
     if (lines.at(-1) === "") lines.pop()
@@ -233,7 +239,7 @@ const grep: Tool = {
       if (secret(rel)) continue
       const full = await resolve(dir, join(base, rel)).catch(() => undefined)
       if (!full || secret(full)) continue
-      const b = await contents(full).catch(() => undefined)
+      const b = await contents(full, true).catch(() => undefined)
       if (!b || b.length > 2 * 1024 * 1024 || b.subarray(0, 8192).includes(0)) continue
       const shown = relative(root, join(base, rel))
       const lines = b.toString("utf8").split("\n")

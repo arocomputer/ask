@@ -169,7 +169,7 @@ async function once(r: Run, session: string, resume: boolean): Promise<Outcome> 
   usage.input = (u.input_tokens ?? 0) + (u.cache_creation_input_tokens ?? 0) + (u.cache_read_input_tokens ?? 0)
   usage.output = u.output_tokens ?? 0
   usage.cached = u.cache_read_input_tokens ?? 0
-  const signedOut = /not logged in|\/login|please run.*login/i
+  const signedOut = /not logged in|(?<![\w.])\/login\b(?![./])/i
   if (!result && /unknown option/i.test(done.stderr)) return end({ error: { message: "this Claude Code is too old for ask", hint: tooOld } }, steps)
   if (!result) return end({ error: failure(done.stderr.trim().split("\n").pop() || `Claude Code exited with status ${done.code}`, signedOut, signIn) }, steps)
   if (result.is_error) return end({ error: failure(String(result.result || result.subtype || "Claude Code reported an error"), signedOut, signIn) }, steps)

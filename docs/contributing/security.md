@@ -20,7 +20,8 @@ Environment filtering remains, but account-readable files and network access are
 - **Confine filesystem tools in child processes.** Implemented the existing OS boundary around
   read/list/grep/git/write/edit, with no workspace write grant for read-only tools. This removes
   filesystem execution from the credential-bearing parent without another native file protocol.
-  File reads now reject non-regular files and hard-link aliases using the opened descriptor,
+  File reads now reject non-regular files and hard-link aliases using the opened descriptor
+  (an installed package's files may be hard links, for reading only),
   and use `O_NOFOLLOW` on the final component. A `realpath` check followed by a separate open
   has a race. On Linux, investigate `openat2` with a pinned root descriptor and
   `RESOLVE_BENEATH` plus `RESOLVE_NO_MAGICLINKS`; `O_NOFOLLOW` alone covers only the final

@@ -4,7 +4,7 @@
 import { spawn } from "node:child_process"
 import { randomUUID } from "node:crypto"
 import { cheapest, find, harnessMarker, providers, usable, type Catalog, type Model } from "../providers/catalog.ts"
-import { readJSON, writeJSON, type Auth, type Config, type Home } from "../base/home.ts"
+import { maxTimeout, readJSON, writeJSON, type Auth, type Config, type Home } from "../base/home.ts"
 import { catalog, credential } from "../sessions/models.ts"
 import { account, begin, CallbackError, remote, signOut, signedIn, tunnel, usagePage } from "../providers/chatgpt.ts"
 import { harness, settings } from "../harnesses/extensions.ts"
@@ -118,7 +118,7 @@ export async function run(h: Home, argv: string[]): Promise<number> {
       if (choice === "remove") await removeProvider(h, c, removable)
       if (choice === "timeout") {
         const n = Number(await input("Task timeout in seconds", String(cfg.timeout ?? 900)))
-        if (!(n > 0) || !Number.isFinite(n)) say(`${st.bold("error")}  Enter a positive number, such as 900.`)
+        if (!(n > 0 && n <= maxTimeout)) say(`${st.bold("error")}  Enter a number up to ${maxTimeout}, such as 900.`)
         else { update(h, (x) => (x.timeout = n)); say(`Task timeout saved  ${timeoutLabel(n)}`) }
       }
     } catch (err) { if (!(err instanceof Back)) throw err }

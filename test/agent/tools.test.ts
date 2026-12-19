@@ -70,6 +70,17 @@ describe("tools", () => {
     assert.doesNotMatch(await all.grep.run({ pattern: "canary" }, { dir: d }), /hardlink-secret-canary/)
   })
 
+  test("an installed package's hard-linked files can be read and searched, but not edited", async () => {
+    const d = dir()
+    mkdirSync(join(d, "node_modules", "dep"), { recursive: true })
+    writeFileSync(join(d, "node_modules", "dep", "index.js"), "export const needle = 1\n")
+    linkSync(join(d, "node_modules", "dep", "index.js"), join(dir(), "store.js"))
+    const path = "node_modules/dep/index.js"
+    assert.match(await all.read.run({ path }, { dir: d }), /needle/)
+    assert.match(await all.grep.run({ pattern: "needle", path: "node_modules" }, { dir: d }), /index\.js:1:/)
+    await assert.rejects(all.edit.run({ path, old: "needle", new: "changed" }, { dir: d }), /hard-link aliases/)
+  })
+
   test("read numbers lines from the start line", async () => {
     assert.equal(await all.read.run({ path: "src/a.ts", line: 2 }, { dir: dir() }), "2\ttwo\n3\tthree\n")
   })
@@ -182,6 +193,10 @@ describe("fetch", () => {
   test("turns HTML into readable text", () => {
     assert.equal(text("<html><head><title>x</title></head><body><script>bad()</script><h1>Title</h1><p>A &amp; B&#33;</p><ul><li>one</li></ul></body></html>"), "Title\nA & B!\n- one")
   })
+})
+
+test("a character reference that names no character stays as written", () => {
+  assert.equal(text("<p>a &#99999999999; b &#face; c &#x41;</p>"), "a &#99999999999; b &#face; c A")
 })
 
 describe("search", () => {
