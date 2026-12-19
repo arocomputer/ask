@@ -55,43 +55,30 @@ colour, so a section that strays from the shape shows wrongly there.
 
 ### Cutting one
 
-The owner decides the version. Whoever cuts the release, a person or an agent, confirms the
-number with the owner before either step below.
+1. The owner chooses the version. On GitHub, open Actions, **release**, **Run workflow** and type it,
+   or run `gh workflow run release.yml -f tag=vX.Y.Z`. A pull request opens that moves the
+   Unreleased notes under that version.
+2. Merge it. That is the release: once CI passes on main, the version is tagged and built.
+3. Approve the `publish` job, which waits in the `Release` environment before anything goes out.
 
-From a clean, up-to-date main checkout, with git and the authenticated GitHub CLI (`gh`)
-installed. Choose a tag that has not been released:
-
-```sh
-tag=v0.1.0                  # replace with the version the owner chose
-scripts/release/release.sh "$tag"   # opens a PR naming CHANGELOG.md's Unreleased section
-# Merge the PR, then update your main checkout before running it again.
-git pull --ff-only
-scripts/release/release.sh "$tag"   # checks CI passed on main, then dispatches Actions with that SHA
-```
-
-The first run requires exactly one nonempty Unreleased section and leaves a fresh, empty
-Unreleased heading above the release notes. The second requires exactly one nonempty section
-for the tag. If main advances between the CI check and dispatch, Actions refuses to tag it;
-update main, wait for its push CI, and retry. Existing tags and release branches are rejected.
-
-`scripts/release/release.sh --dry-run vX.Y.Z` runs the same validation and then builds and verifies the
-archives and the formula for that commit in Actions, tagging and publishing nothing. Use it to
-rehearse a release or to check that the pipeline still works.
+To include changes merged after the pull request opened, run step 1 again with the same version. CI
+builds the same archives, formula and npm package on the pull request, so it rehearses the release.
+If tagging fails, rerun the failed run. Never move or delete a tag; fix forward with a new version.
 
 ### What the tag runs
 
-`.github/workflows/release.yml` creates the tag after checking main, the changelog, and CI, with
-Aro's shared [`release/tag`](https://github.com/arocomputer/actions/tree/main/release) action. The
-tag starts the build and publication jobs. Tagging runs as `thearobot`, Aro's machine account,
+`.github/workflows/release.yml` opens the pull request and creates the tag with Aro's shared
+[release actions](https://github.com/arocomputer/actions/tree/main/release). The tag starts the
+build and publication jobs. Both run as `thearobot`, Aro's machine account,
 with `BOT_TOKEN` from the `Automations` environment, which only main can use; a tag pushed with
 the workflow's own token would not start the release. Everything that publishes runs in one job
 in the `Release` environment, which only `v*` tags can use and which waits for the owner's
 approval. `Release` holds its own copy of `BOT_TOKEN`, for the Homebrew tap.
 
-1. **check**: the stable tag is on main, its exact commit passed main push CI, and
+1. **verify**: the stable tag is on main, its exact commit passed main push CI, and
    `CHANGELOG.md` has exactly one nonempty section for it; `./x check` and actionlint.
    Maintainer-pushed tags pass the same gates.
-2. **release**: `scripts/release/package.sh` compiles ask with Bun into one file for macOS and
+2. **publish**: `scripts/release/package.sh` compiles ask with Bun into one file for macOS and
    Linux (arm64 and amd64), in archives named `ask_vX.Y.Z_OS_ARCH.tar.gz`, with the version
    from the tag. Each binary embeds the pinned QuickJS Wasm evaluator; archive validation
    executes a script with the host binary. The Linux archives also hold `ask.sandbox`, which `zig cc` compiles statically
