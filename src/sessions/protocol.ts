@@ -205,6 +205,8 @@ async function carry(h: Home, r: unknown): Promise<Result[]> {
       let last = latest(s)
       let dead = running(s) && !alive(s)
       if (!dead && running(s)) throw new Invalid(`${s.id} is still running`, `{"collect": ["${s.id}"]} first`)
+      // A worker saves its result just before it lets go of the turn, so give it a moment.
+      for (const end = Date.now() + 5000; !dead && active(s) && Date.now() < end; ) await new Promise((ok) => setTimeout(ok, 20))
       const { continue: _, wait: __, ...rest } = req
       if (rest.prompt === undefined) {
         only(rest, [], "continue without a prompt")
