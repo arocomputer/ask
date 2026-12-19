@@ -17,6 +17,16 @@ export type State = "running" | "retrying" | "succeeded" | "failed" | "stopped"
 export type { Change } from "../base/git.ts"
 import type { Change } from "../base/git.ts"
 
+/** True until a turn has an outcome, whether or not its worker is still there. */
+export function running(t: Pick<Turn, "state">): boolean {
+  return t.state === "running" || t.state === "retrying"
+}
+
+/** How many times a turn has been stopped or restarted. Older turns counted only restarts. */
+export function generation(t: Turn): number {
+  return t.generation ?? t.resumed ?? 0
+}
+
 /** One prompt and its outcome. */
 export type Turn = {
   prompt: string
@@ -186,7 +196,7 @@ export function active(s: Session): boolean {
 
 /** Where the next restart of the latest turn is claimed. */
 function restart(s: Session): string {
-  return join(s.folder, `resume-${s.turns.length}-${(latest(s).generation ?? latest(s).resumed ?? 0) + 1}`)
+  return join(s.folder, `resume-${s.turns.length}-${generation(latest(s)) + 1}`)
 }
 
 /** Abandoned claims use immutable child slots, avoiding races deleting another caller's lock. */
@@ -255,8 +265,8 @@ export function worker(s: Session): number | undefined {
  */
 export function status(s: Session): Turn {
   const t = latest(s)
-  if ((t.state !== "running" && t.state !== "retrying") || alive(s)) return t
+  if (!running(t) || alive(s)) return t
   const fresh = latest(reload(s))
-  if (fresh.state !== "running" && fresh.state !== "retrying") return fresh
+  if (!running(fresh)) return fresh
   return { ...fresh, state: "failed", error: { message: "the worker stopped before the turn finished", hint: `collect resumes it where it left off, or {"continue": "${s.id}"}; its log is ${join(s.folder, "log")}` } }
 }
