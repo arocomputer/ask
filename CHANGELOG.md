@@ -20,15 +20,12 @@ Shared model clients
 ### Improved
 
 - Ask uses Aro AI for streamed requests and ChatGPT sign-in. Existing settings and accounts stay in Ask.
+- Ask is licensed under the Apache License 2.0, as Ai and Diffuse are. Releases up to v0.1.0 stay under MIT.
 
 ### Fixed
 
 - Ask stops before running tools on broken streams or duplicate call IDs. It reports refusals and pauses separately and flags incomplete token counts in `ask show`.
 - `ask settings` links to Fireworks AI's API key page at its new address.
-
-### Changed
-
-- Ask is licensed under the Apache License 2.0, as Ai and Diffuse are. Releases up to v0.1.0 stay under MIT.
 
 ## v0.1.0 · 2026-12-17
 

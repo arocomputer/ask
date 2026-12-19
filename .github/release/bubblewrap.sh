@@ -21,7 +21,7 @@ mkdir "$work/sources"
 fetch() {
     name=$1 url=$2 digest=$3
     if [ -n "$sources" ]; then cp "$sources/$name" "$work/sources/$name"
-    else curl --fail --location --retry 3 "$url" -o "$work/sources/$name"; fi
+    else curl --fail --location --retry 3 --retry-all-errors "$url" -o "$work/sources/$name"; fi
     printf '%s  %s\n' "$digest" "$work/sources/$name" | sha256sum --check -
 }
 fetch bubblewrap-0.13.1.tar.xz \

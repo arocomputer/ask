@@ -7,15 +7,15 @@ apt-get install -y bubblewrap build-essential ca-certificates curl git unzip xz-
 mkdir -p /opt/ask /opt/node
 cp -a . /opt/ask/
 cd /opt/node
-curl -fsSLO https://nodejs.org/dist/latest-v24.x/SHASUMS256.txt
+curl -fsSLO --retry 3 --retry-all-errors https://nodejs.org/dist/latest-v24.x/SHASUMS256.txt
 archive=$(awk '$2 ~ /^node-v24\..*-linux-x64.tar.xz$/ {print $2}' SHASUMS256.txt)
 test -n "$archive"
-curl -fsSLO "https://nodejs.org/dist/latest-v24.x/$archive"
+curl -fsSLO --retry 3 --retry-all-errors "https://nodejs.org/dist/latest-v24.x/$archive"
 grep "  $archive\$" SHASUMS256.txt | sha256sum --check -
 tar -xf "$archive" --strip-components=1
 export BUN_INSTALL=/opt/bun
 export PATH="/opt/node/bin:$BUN_INSTALL/bin:$PATH"
-curl -fsSL https://bun.com/install | bash -s "bun-v$(cat /opt/ask/.bun-version)"
+curl -fsSL --retry 3 --retry-all-errors https://bun.com/install | bash -s "bun-v$(cat /opt/ask/.bun-version)"
 useradd --create-home tester
 chown -R tester:tester /opt/ask
 su tester -s /bin/bash <<'CHECKS'
