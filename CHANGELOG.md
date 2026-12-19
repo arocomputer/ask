@@ -6,7 +6,11 @@ Each release is a `## vX.Y.Z · YYYY-MM-DD` section, newest first; changes land 
 
 - the first line is the release's title, a few words;
 - an optional paragraph after it says what the release is about;
-- `### New`, `### Improved` and `### Fixed` list its changes, one bullet each, in that order,
+- `### New`, `### Improved
+
+- Ask no longer reads sessions or settings from the Go version. `ask legacy` is gone, and `max_cost`, `worktree`,
+  `worktrees` and `branches` in `config.json` are ignored instead of stopping tasks. Old files in `~/.ask/agent` are left alone.
+and `### Fixed` list its changes, one bullet each, in that order,
   leaving out any heading with nothing under it.
 
 The section becomes the GitHub release's notes, and aro.computer/ask/changelog shows it with
