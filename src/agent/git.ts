@@ -24,6 +24,9 @@ const off: Record<string, string[]> = {
   status: [],
 }
 
+/** blame's options that print or parse any file they are given, however git lets them be shortened. */
+const foreign = /^--(con|ignore-revs)/
+
 /**
  * Why `git diff` may not take a path. Given one outside the repository, or run outside one, it
  * compares plain files as with --no-index, which would print what `read` refuses.
@@ -50,7 +53,7 @@ export const git: Tool = {
     const args = Array.isArray(input.args) ? input.args.map(String) : []
     const [command, ...rest] = args
     if (!commands.includes(command)) return Promise.reject(new Error(`git takes one of ${commands.join(", ")}`))
-    const bad = rest.find((a) => refused.test(a))
+    const bad = rest.find((a) => refused.test(a) || (command === "blame" && foreign.test(a)))
     if (bad) return Promise.reject(new Error(`${bad} isn't allowed here`))
     const closed = command === "diff" && rest.map((a) => unreadable(dir, a)).find(Boolean)
     if (closed) return Promise.reject(new Error(closed))
@@ -64,7 +67,7 @@ export const git: Tool = {
           if (out.length > limit) out = `${out.slice(0, limit)}\n[cut at ${limit / 1024} KiB of ${Math.round(stdout.length / 1024)}; narrow it with a path, --stat or -n]`
           done(err ? `exit ${(err as { code?: number }).code ?? 1}\n${out}${stderr ? `stderr:\n${stderr.slice(0, 4000)}` : ""}` : out)
         },
-      ),
+      ).stdin?.end(), // --stdin would otherwise wait for input that never comes
     )
   },
 }

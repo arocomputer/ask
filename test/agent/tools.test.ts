@@ -266,8 +266,10 @@ describe("git", () => {
     await assert.rejects(git.run({ args: ["log", "--output=/tmp/x"] }, { dir: "." }), /isn't allowed/)
   })
 
-  test("diff can't be used to print a file outside the task or an environment file", async () => {
+  test("diff and blame can't be used to print a file outside the task or an environment file", async () => {
     const d = dir()
+    for (const flag of ["--contents", "--cont=.env", "--ignore-revs-file=.env"])
+      await assert.rejects(git.run({ args: ["blame", flag, ".env", "a.txt"] }, { dir: d }), /isn't allowed/)
     await assert.rejects(git.run({ args: ["diff", "/dev/null", "/etc/hostname"] }, { dir: d }), /outside the working directory/)
     await assert.rejects(git.run({ args: ["diff", "a.txt", ".env"] }, { dir: d }), /environment file/)
   })
