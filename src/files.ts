@@ -1,6 +1,5 @@
 // Source/npm entry point for confined filesystem tools; compiled releases use cli's __tool.
+import { createInterface } from "node:readline"
 import { toolMain } from "./agent/tools.ts"
 
-let input = ""
-for await (const chunk of process.stdin) input += chunk
-process.stdout.write(await toolMain(process.argv[2], input))
+await toolMain(process.argv[2], createInterface({ input: process.stdin }), (line) => process.stdout.write(line))
