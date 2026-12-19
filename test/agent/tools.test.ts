@@ -22,10 +22,10 @@ function dir(): string {
   return d
 }
 
-/** Process ids of the shared readers working in `d`, found by their command line. */
-function readers(d: string): string[] {
-  return execFileSync("ps", ["-axww", "-o", "pid=,args="], { encoding: "utf8" }).split("\n")
-    .filter((l) => l.includes(d) && / __serve\b/.test(l)).map((l) => l.trim().split(" ")[0]).slice(0, 1)
+/** Process ids of the shared readers this process has started and not yet stopped. */
+function readers(): string[] {
+  return execFileSync("ps", ["-axww", "-o", "pid=,ppid=,args="], { encoding: "utf8" }).split("\n")
+    .map((l) => l.trim().split(/\s+/)).filter(([, parent, ...args]) => Number(parent) === process.pid && args.includes("__serve")).map(([pid]) => pid)
 }
 
 describe("tools", () => {
@@ -63,20 +63,19 @@ describe("tools", () => {
   test("a turn's reads share one confined child, which survives a cancelled read and ends with the turn", async () => {
     const d = dir()
     const sandbox = await open(d)
-    const children = () => readers(d)
     try {
       await all.read.run({ path: "src/a.ts" }, { dir: d, sandbox })
-      const first = children()
+      const first = readers()
       assert.equal(first.length, 1)
       assert.match(await all.grep.run({ pattern: "two" }, { dir: d, sandbox }), /src\/a\.ts:2:two/)
       await assert.rejects(all.read.run({ path: "missing" }, { dir: d, sandbox }), /ENOENT|no such file/i)
-      assert.deepEqual(children(), first)
+      assert.deepEqual(readers(), first)
       await assert.rejects(all.read.run({ path: "src/a.ts" }, { dir: d, sandbox, signal: AbortSignal.abort() }), /stopped/)
       const both = await Promise.all([all.read.run({ path: "src/a.ts" }, { dir: d, sandbox }), all.read.run({ path: "notes.md" }, { dir: d, sandbox })])
       assert.match(both.join(), /one.*two words/s)
     } finally { await sandbox.close() }
-    for (let i = 0; children().length && i < 100; i++) await new Promise((ok) => setTimeout(ok, 20))
-    assert.deepEqual(children(), [])
+    for (let i = 0; readers().length && i < 100; i++) await new Promise((ok) => setTimeout(ok, 20))
+    assert.deepEqual(readers(), [])
   })
 
   test("a shared reader refuses tools that write or start a program", async () => {
