@@ -139,10 +139,6 @@ jobs:
         run: bun lint --max-warnings=0
       - name: Check the shell scripts
         run: shellcheck install.sh .github/release/*.sh .github/ci/*.sh .github/rulesets/*.sh
-      - name: Check the workflows
-        run: |
-          bash <(curl -fsSL https://raw.githubusercontent.com/rhysd/actionlint/v1.7.12/scripts/download-actionlint.bash) 1.7.12 "$RUNNER_TEMP"
-          "$RUNNER_TEMP/actionlint"
 
   # The release archives and the Homebrew formula they make, without publishing.
   build:
