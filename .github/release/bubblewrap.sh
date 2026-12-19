@@ -17,19 +17,26 @@ if command -v zig >/dev/null 2>&1; then zig=$(command -v zig)
 else zig=$(python3 -c 'import os, ziglang; print(os.path.join(os.path.dirname(ziglang.__file__), "zig"))'); fi
 mkdir "$work/sources"
 
-# Check the pinned digest even for locally supplied source archives.
+# Take the first address that answers, and check the pinned digest whatever the source, locally
+# supplied archives included.
 fetch() {
-    name=$1 url=$2 digest=$3
+    name=$1 digest=$2
+    shift 2
     if [ -n "$sources" ]; then cp "$sources/$name" "$work/sources/$name"
-    else curl --fail --location --retry 3 --retry-all-errors "$url" -o "$work/sources/$name"; fi
+    else
+        for url in "$@"; do
+            curl --fail --location --connect-timeout 20 --max-time 120 --retry 2 --retry-all-errors "$url" -o "$work/sources/$name" && break
+        done
+    fi
     printf '%s  %s\n' "$digest" "$work/sources/$name" | sha256sum --check -
 }
 fetch bubblewrap-0.13.1.tar.xz \
-    https://github.com/containers/bubblewrap/releases/download/v0.13.1/bubblewrap-0.13.1.tar.xz \
-    0e85c8702248b8dd64144f594147553650cdd0e4c951690345faace79c217c4d
+    0e85c8702248b8dd64144f594147553650cdd0e4c951690345faace79c217c4d \
+    https://github.com/containers/bubblewrap/releases/download/v0.13.1/bubblewrap-0.13.1.tar.xz
 fetch libcap-2.78.tar.xz \
-    https://mirrors.edge.kernel.org/pub/linux/libs/security/linux-privs/libcap2/libcap-2.78.tar.xz \
-    0d621e562fd932ccf67b9660fb018e468a683d7b827541df27813228c996bb11
+    0d621e562fd932ccf67b9660fb018e468a683d7b827541df27813228c996bb11 \
+    https://cdn.kernel.org/pub/linux/libs/security/linux-privs/libcap2/libcap-2.78.tar.xz \
+    https://sources.buildroot.net/libcap/libcap-2.78.tar.xz
 
 for cpu in x64 arm64; do
     case $cpu in x64) triple=x86_64-linux-musl ;; arm64) triple=aarch64-linux-musl ;; esac
