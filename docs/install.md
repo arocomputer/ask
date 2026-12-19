@@ -4,9 +4,6 @@ On macOS and Linux, the installer and Homebrew include the runtime. If you have
 Node.js 24 or newer, you can also use [npm](#npm). Choose one method, then
 [connect a model](#set-up).
 
-Coming from the Go version? [Check your settings and old sessions](migration.md)
-before upgrading.
-
 ## The installer
 
 ```sh
@@ -54,6 +51,8 @@ Each release updates the formula, so `brew upgrade ask` brings the latest.
 ```sh
 npm install -g @arocomputer/ask
 ```
+
+`bun add -g @arocomputer/ask` installs the same package. Either way, Ask runs on Node.js 24 or newer.
 
 The same package is a library. The function in `import { handle } from "@arocomputer/ask"` takes the requests
 described in [Requests](requests.md) and returns the same responses.

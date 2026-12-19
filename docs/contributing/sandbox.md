@@ -37,12 +37,15 @@ extensions receive `Run.sandbox`. The bundled `ask.sandbox` is a short-lived hel
 ask confines commands and built-in filesystem tools, not provider requests. The parent agent
 holds credentials and talks to providers; filesystem tools run in separate credential-free
 processes with bounded output and a two-minute timeout. Read-only tools receive no workspace
-write grant. Fetch and search run in the parent with public-address checks.
+write grant. A turn's `read`, `list` and `grep` calls share one such process, because starting it
+takes about 80 ms and the sandbox only about 3. It takes one call at a time; a call made while it is
+busy, `git` (which can run a repository's filters) and every write get their own process. A
+cancelled or timed-out read ends the shared process, and it always ends with the turn. Fetch and search run in the parent with public-address checks.
 
 ## Enforcement
 
 - **Linux:** bundled bubblewrap (or a working system copy) creates a read-only root, writable task/scratch mounts, read-only
-  mounts over existing Git metadata, private PID/network namespaces and a private `/dev`.
+  mounts over existing Git metadata, private PID/IPC/network namespaces and a private `/dev`.
   Inside that view, the bundled `ask.sandbox` applies Landlock read/write grants and seccomp.
   An actual namespace probe must succeed; installation alone is insufficient. No privileged
   setup is performed by ask. Without these prerequisites, confined tools fail closed.
@@ -54,9 +57,11 @@ write grant. Fetch and search run in the parent with public-address checks.
   use private scratch HOME/TMPDIR. Before Landlock ABI 9, Unix sockets are disabled outright;
   process pools that require them should use one worker.
 
-Git metadata protection covers regular, nested and linked repositories discovered at setup,
+Git metadata protection covers regular, nested and linked repositories discovered at setup
+(those inside `node_modules` aside),
 including configuration files included from within the workspace. Missing or symlinked writable
-include paths, symlinked `.git` entries and hardlinked metadata files are refused. Staging and committing are
+include paths, symlinked `.git` entries and hardlinked metadata files are refused; Git's
+objects may be hard links, as a local clone makes them. Staging and committing are
 deliberately unavailable. Cleanup removes scratch only, never restores repository state.
 This avoids the old cleanup race with concurrent tasks or user edits.
 

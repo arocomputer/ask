@@ -108,6 +108,16 @@ describe("sandbox", { skip: !can.ok && `this machine can't sandbox: ${!can.ok &&
     }
   })
 
+  test("a command can't use the host's shared memory or kernel keyrings", { skip: process.platform !== "linux" }, async () => {
+    const sb = await open(repo())
+    try {
+      const run = (script: string) => { const c = sb.command(script); return execFileSync(c.file, c.args, { env: c.env, encoding: "utf8" }).trim() }
+      assert.notEqual(run("readlink /proc/self/ns/ipc"), readlinkSync("/proc/self/ns/ipc"))
+      const keyctl = process.arch === "arm64" ? 219 : 250
+      assert.equal(run(`perl -e '$! = 0; syscall(${keyctl}, 0, -3, 0); print $! + 0'`), "1")
+    } finally { await sb.close() }
+  })
+
   test("git hooks and config are protected during execution", async () => {
     const dir = repo()
     const config = readFileSync(join(dir, ".git", "config"), "utf8")
@@ -174,6 +184,16 @@ describe("sandbox", { skip: !can.ok && `this machine can't sandbox: ${!can.ok &&
     const dir = repo()
     linkSync(join(dir, ".git", "config"), join(dir, "alias"))
     await assert.rejects(open(dir), /hardlink aliases/)
+  })
+
+  test("a repository cloned from a local folder, whose objects are hard links, is accepted", async () => {
+    const from = repo()
+    execFileSync("git", ["-C", from, "-c", "user.name=t", "-c", "user.email=t@localhost", "commit", "-q", "--allow-empty", "-m", "x"])
+    const to = join(mkdtempSync(join(tmpdir(), "ask-clone-")), "clone")
+    execFileSync("git", ["clone", "-q", from, to])
+    const linked = (path: string): boolean => lstatSync(path).isDirectory() ? readdirSync(path).some((name) => linked(join(path, name))) : lstatSync(path).nlink > 1
+    assert.ok(linked(join(to, ".git", "objects")), "the clone shares objects, or this shows nothing")
+    await (await open(to)).close()
   })
 
   test("included Git configuration in the workspace is read-only", async () => {

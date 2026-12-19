@@ -33,7 +33,7 @@ all tasks when one finishes or the wait expires. `wait` belongs to the request.
 | `dir` | Working folder. Defaults to the current directory. |
 | `effort` | Reasoning effort such as `low`, `medium` or `high` |
 | `schema` | A JSON Schema for the answer |
-| `timeout` | Positive number of seconds per turn. Defaults to the configured timeout or 900 seconds. |
+| `timeout` | Positive number of seconds per turn, at most 2000000. Defaults to the configured timeout or 900 seconds. |
 
 Ask validates the whole batch before launching it. A validation error starts
 nothing. If a launch fails partway through, the response includes `error` and
@@ -108,7 +108,6 @@ A successful request returns a `tasks` array. Check each task’s own state befo
 | `changes` | A write task changed files. Each entry has a `path` and `change` (added, modified or deleted). |
 | `commits` | The number of commits if a task made any. |
 | `changesError` | Git inspection failed. The list may be incomplete even on success. |
-| `reverted` | Paths restored by older versions. New built-in turns protect Git metadata during execution. |
 | `worktree` | The `path` and `branch` of a separate checkout. |
 | `activity` | The latest step while running or retrying. |
 | `retrying` | Why Ask is retrying a provider request. |

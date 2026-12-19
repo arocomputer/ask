@@ -4,7 +4,7 @@
 
 ## Verification
 
-- `npm run check && npm test` —
+- `bun run check && bun run test` —
 
 <!-- Covers the typecheck and the tests under Node and Bun, the project's rules included.
      Add focused test commands and results; state failures, skips, or limitations.

@@ -5,6 +5,7 @@
 // Exit status: 0 handled, 1 failed, 2 a request or command ask can't carry out.
 
 import { realpathSync } from "node:fs"
+import { createInterface } from "node:readline"
 import { fileURLToPath } from "node:url"
 import { home } from "./base/home.ts"
 import { guide, handle } from "./sessions/protocol.ts"
@@ -15,7 +16,6 @@ import { main as worker } from "./sessions/worker.ts"
 import { toolMain } from "./agent/tools.ts"
 import * as doctor from "./commands/doctor.ts"
 import * as install from "./commands/install.ts"
-import * as legacy from "./commands/legacy.ts"
 import * as models from "./commands/models.ts"
 import * as remove from "./commands/remove.ts"
 import * as sessions from "./commands/sessions.ts"
@@ -25,7 +25,7 @@ import * as toolsCommand from "./commands/tools.ts"
 import { Usage, type Command } from "./commands/command.ts"
 
 
-const commands: Record<string, Command> = Object.assign(Object.create(null), { settings, doctor, models, sessions, show, legacy, tools: toolsCommand, install, remove })
+const commands: Record<string, Command> = Object.assign(Object.create(null), { settings, doctor, models, sessions, show, tools: toolsCommand, install, remove })
 
 const environment = `ask reads these environment variables.
 
@@ -93,7 +93,7 @@ export async function main(argv: string[]): Promise<number> {
   const h = home()
   const [first, ...rest] = argv
   if (first === "__tool") {
-    process.stdout.write(await toolMain(rest[0], await read()))
+    await toolMain(rest[0], createInterface({ input: process.stdin }), (line) => process.stdout.write(line))
     return 0
   }
   if (first === "__worker") {
@@ -105,7 +105,6 @@ export async function main(argv: string[]): Promise<number> {
     process.stdout.write(`ask version ${version}\n`)
     return 0
   }
-  if (first === "clean") throw new Usage("automatic cleanup was removed; no files were deleted. Review work with git worktree list and ask legacy. See docs/migration.md before removing a checkout.")
   if (first === "help" || first === "--help" || first === "-h") {
     if (rest.length > 1) return advice("help takes one command or topic", "Use ask -h, ask <command> -h, or ask -h requests.")
     const topic = rest[0]

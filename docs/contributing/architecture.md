@@ -15,7 +15,7 @@ which `test/rules.test.ts` checks. `test/` mirrors `src/`, one file per area.
 | `agent/` | ask's own loop: `loop`, `tools`, `fetch`, `search` (ask's own web search: DuckDuckGo, its lite page, Mwmbl, Wikipedia), `system` (the prompt), `steps` (a turn's steps in a few words) |
 | `harnesses/` | Other agents: `harness` (the contract, running a CLI, history handoff, loading extensions), `claude`, `codex`, `extensions` (what is on, the calling conversation), `skill` |
 | `sessions/` | A request's life: `protocol` (the agent interface), `store` (session folders, turns, the lock), `worker` (running a turn, detached), `models` (which model and key a task uses) |
-| `commands/` | What people run: `settings`, `doctor`, `models`, `sessions`, `show`, `legacy`, `tools`, `install`, `remove`, and `command`, their shared shape |
+| `commands/` | What people run: `settings`, `doctor`, `models`, `sessions`, `show`, `tools`, `install`, `remove`, and `command`, their shared shape |
 | `cli.ts`, `index.ts` | The entry points: the command, and the library |
 
 `native/sandbox.c` is the one file that isn't TypeScript: the Linux sandbox helper, built into
@@ -83,10 +83,10 @@ Two more are kept by tests and review:
 ```sh
 bun install
 bun src/cli.ts doctor      # or node src/cli.ts
-npm run check && npm run lint && npm test  # types, lint, then the tests under Node and Bun
+bun run check && bun run lint && bun run test  # types, lint, then the tests under Node and Bun
 ```
 
 Set `ASK_HOME` to a scratch folder to keep a development build away from your sessions.
-`npm test` ignores global/system Git configuration so fixture worktrees do not inherit user or
+`bun run test` ignores global/system Git configuration so fixture worktrees do not inherit user or
 runner checkout filters. Individual test commands can use `GIT_CONFIG_GLOBAL=/dev/null
 GIT_CONFIG_NOSYSTEM=1` for the same isolation; repository-local security tests still apply.

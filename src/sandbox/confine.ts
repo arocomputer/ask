@@ -36,7 +36,9 @@ export type Sandbox = {
   limits: string
   command(script: string): { file: string; args: string[]; env: NodeJS.ProcessEnv }
   execute(argv: string[], read?: string[]): { file: string; args: string[]; env: NodeJS.ProcessEnv }
-  /** Removes private scratch state. */
+  /** Runs `stop` when the turn ends, before its scratch state goes. */
+  onClose(stop: () => Promise<void>): void
+  /** Stops what `onClose` was given and removes private scratch state. */
   close(): Promise<void>
 }
 
@@ -50,6 +52,7 @@ export async function open(dir: string, write = true, enabled = true): Promise<S
     const p = enabled ? policy(dir, tmp, write) : { dir: realpathSync(dir), tmp, read: [], write: [], protected: [] }
     const env = environment(p)
     if (!enabled) env.HOME = homedir()
+    const stops: (() => Promise<void>)[] = []
     const wrap = enabled ? (process.platform === "darwin" ? macos : linux) : (_p: typeof p, argv: string[]) => argv
     return {
       enabled,
@@ -62,7 +65,11 @@ export async function open(dir: string, write = true, enabled = true): Promise<S
         const [file, ...args] = wrap({ ...p, read: [...p.read, ...read] }, argv)
         return { file, args, env }
       },
+      onClose(stop) {
+        stops.push(stop)
+      },
       async close() {
+        await Promise.allSettled(stops.splice(0).map((stop) => stop()))
         rmSync(tmp, { recursive: true, force: true })
       },
     }

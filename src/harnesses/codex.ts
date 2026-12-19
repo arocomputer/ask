@@ -175,6 +175,8 @@ const codex: Harness = {
             usage.input += u.input_tokens ?? 0
             usage.output += u.output_tokens ?? 0
             usage.cached += u.cached_input_tokens ?? 0
+            // An error before this was one Codex recovered from, like a dropped connection.
+            failed = undefined
           } else if (e.type === "turn.failed") failed = e.error?.message ?? "Codex's turn failed"
           else if (e.type === "error") failed = e.message ?? "Codex reported an error"
           else if (e.type === "item.completed") {
@@ -195,7 +197,7 @@ const codex: Harness = {
         },
       })
       if (r.signal?.aborted) return end({ error: { message: "stopped" } }, steps)
-      const signedOut = /not logged in|login|unauthorized|401/i
+      const signedOut = /not (logged|signed) in|codex login|unauthorized|\b401\b/i
       if (failed) return end({ error: failure(failed, signedOut, signIn) }, steps)
       if (done.code !== 0 && !answer) return end({ error: failure(done.stderr.trim().split("\n").pop() || `Codex exited with status ${done.code}`, signedOut, signIn) }, steps)
       return end(answer.trim() ? { answer: answer.trim() } : { error: { message: "Codex gave no answer", hint: "continue the session to ask again" } }, steps)

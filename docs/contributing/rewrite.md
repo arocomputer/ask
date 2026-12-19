@@ -30,10 +30,6 @@ in Git history. The current interfaces are `ask -h`, `ask -h requests` and the u
   supply missing kernel namespaces. It is not bundled or advertised as zero-setup Linux support.
 - **Git protection at execution time.** No snapshot restoration of metadata. Built-in confined
   tasks cannot stage or commit. Bookkeeping hashes raw files and does not run hooks or filters.
-- **Preserve existing work.** Read-only `ask legacy` exposes Go-era records and native transcripts.
-  Retired spending/isolation settings stop new tasks until deliberately migrated. No automatic
-  conversion, extension execution or cleanup. [Migration](../migration.md) documents the deliberate
-  replacement of main's #82 cleanup with unconditional retention and manual Git cleanup.
 
 ## Review and verification
 

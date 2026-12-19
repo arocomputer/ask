@@ -17,7 +17,7 @@ import { web } from "../agent/search.ts"
 import { harness, settings, tools } from "../harnesses/extensions.ts"
 import { open, support, type Sandbox } from "../sandbox/confine.ts"
 import { history, type Harness, type Outcome } from "../harnesses/harness.ts"
-import { run, type Checkpoint } from "../agent/loop.ts"
+import { interrupted, run, type Checkpoint } from "../agent/loop.ts"
 import { connect, withRetries, type Message, type Usage } from "../providers/client.ts"
 import { latest, lock, now, save, saveTranscript, transcript, unlock, worker, type Session } from "./store.ts"
 
@@ -48,10 +48,6 @@ async function runHarness(h: Home, s: Session, name: string, common: Omit<Parame
   const usage = { input: 0, output: 0, cached: 0 }
   if (!x) return { error: { message: `no harness called ${name}`, hint: `run ask install ${name}` }, messages: common.messages, usage, steps: 0 }
   const n = s.turns.length
-  // Sessions from before harnesses kept their Claude session as `claude`, and never left it.
-  const legacy = s as Session & { claude?: string }
-  if (legacy.claude && !s.harness) s.harness = { name: "claude", session: legacy.claude, turn: resuming ? n : n - 1 }
-  delete legacy.claude
   const own = s.harness?.name === name && s.harness.turn === (resuming ? n : n - 1) ? s.harness.session : undefined
   let { messages, prompt } = common
   let earlier: string | undefined
@@ -124,8 +120,13 @@ async function execute(h: Home, s: Session, signal?: AbortSignal) {
     const before = t.write ? prior ? { ...prior, files: new Map(prior.files) } : snapshot(s.dir) : undefined
     if (before && !prior) writeJSON(baseline, { ...before, files: [...before.files] })
     const timeout = AbortSignal.timeout(t.timeout * 1000)
-    const messages = transcript(s)
-    const resuming = messages.filter((m) => m.role === "user").length >= s.turns.length
+    let messages = transcript(s)
+    const asked = messages.filter((m) => m.role === "user").length
+    const resuming = asked >= s.turns.length
+    // An earlier turn that ended before its first save left no message. Its prompt is still part
+    // of the conversation, and readers find each turn by counting prompts.
+    const unsaved = s.turns.slice(asked, -1)
+    if (unsaved.length) messages = [...interrupted(messages), ...unsaved.map((x): Message => ({ role: "user", text: x.prompt }))]
     const onUpdate = (messages: Message[], usage: Usage) => {
       saveTranscript(s, messages)
       t.state = "running"

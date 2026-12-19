@@ -1,6 +1,6 @@
 // The subagent's tools: read, list, grep, git (git.ts) and fetch (fetch.ts), plus write, edit
 // and shell in a write turn. Filesystem tools run in credential-free, OS-confined children;
-// read-only tools get no workspace write grant. Path checks narrow their interface. Every result is
+// a turn's reads share one, and read-only tools get no workspace write grant. Path checks narrow their interface. Every result is
 // bounded, and says how to get more when it was cut.
 
 import { execFile, spawn } from "node:child_process"
@@ -8,7 +8,7 @@ import { constants } from "node:fs"
 import { mkdir, open, readdir, realpath, stat, writeFile } from "node:fs/promises"
 import { dirname, isAbsolute, join, normalize, relative, sep } from "node:path"
 import { fileURLToPath } from "node:url"
-import { open as confine } from "../sandbox/confine.ts"
+import { open as confine, type Sandbox } from "../sandbox/confine.ts"
 import type { ToolSpec } from "../providers/client.ts"
 import type { Context } from "./context.ts"
 import { fetch } from "./fetch.ts"
@@ -40,57 +40,154 @@ export function tools(write: boolean): Tool[] {
   } }] : [])]
 }
 
-/** Run filesystem tools in a credential-filtered child, honoring the turn's confinement choice. */
+/** Start ask's confined child for `name`, which runs that one tool or, for `serve`, many reads. */
+function launch(sb: Sandbox, name: string, dir: string) {
+  const script = fileURLToPath(new URL(import.meta.url.endsWith(".ts") ? "../files.ts" : "../files.js", import.meta.url))
+  const bundled = script.startsWith("/$bunfs")
+  const command = sb.execute([process.execPath, ...(bundled ? ["__tool"] : [script]), name], [process.execPath, ...(bundled ? [] : [dirname(script), join(dirname(script), "..", "package.json")])])
+  return spawn(command.file, command.args, { cwd: dir, env: command.env, detached: true, stdio: ["pipe", "pipe", "pipe"] })
+}
+
+/** A value as one line. Node also ends lines at U+2028 and U+2029, which JSON leaves as they are. */
+const frame = (value: unknown) => JSON.stringify(value).replace(/[\u2028\u2029]/g, (c) => c === "\u2028" ? "\\u2028" : "\\u2029") + "\n"
+
+/** The argument that makes a confined child answer reads, one JSON line each, until its input ends. */
+const serve = "__serve"
+
+/**
+ * A confined child that a turn's reads share, since starting one takes far longer than a read.
+ * It takes one call at a time and never writes or starts a program. A call that fails to
+ * finish ends the child, and the next call starts another.
+ */
+class Reader {
+  busy = false
+  #child: { process: ReturnType<typeof launch>; sandbox: Sandbox } | undefined
+  readonly #dir: string
+  readonly #enabled: boolean
+
+  constructor(dir: string, enabled: boolean) {
+    this.#dir = dir
+    this.#enabled = enabled
+  }
+
+  async run(name: string, args: Args, signal?: AbortSignal): Promise<string> {
+    this.busy = true
+    try {
+      if (!this.#child) {
+        const sandbox = await confine(this.#dir, false, this.#enabled)
+        this.#child = { process: launch(sandbox, serve, this.#dir), sandbox }
+        this.#child.process.stdin.on("error", () => {})
+      }
+      const reply = JSON.parse(await reading(this.#child.process, signal, name, (stdin) => stdin.write(frame({ name, args }))))
+      if (reply.error) throw new Error(reply.error)
+      return reply.result
+    } catch (err) {
+      if (err instanceof Unfinished) await this.stop()
+      throw err
+    } finally { this.busy = false }
+  }
+
+  async stop(): Promise<void> {
+    const child = this.#child
+    this.#child = undefined
+    if (!child) return
+    group(child.process.pid, "SIGKILL")
+    await child.sandbox.close()
+  }
+}
+
+/** A confined child that ended, or had to be ended, before it answered. */
+class Unfinished extends Error {}
+
+/** Send a confined child its input and wait for the one line it answers with, within bounds. */
+function reading(child: ReturnType<typeof launch>, signal: AbortSignal | undefined, name: string, send: (stdin: typeof child.stdin) => void): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const chunks: Buffer[] = []
+    const stderr = collector()
+    let bytes = 0
+    const settle = (finish: () => void) => {
+      clearTimeout(timer)
+      signal?.removeEventListener("abort", stop)
+      child.stdout.off("data", data)
+      child.stderr.off("data", noise)
+      child.off("error", broken)
+      child.off("close", closed)
+      finish()
+    }
+    const fail = (reason: string) => settle(() => {
+      group(child.pid, "SIGKILL")
+      reject(new Unfinished(`confined ${name} failed: ${reason}`))
+    })
+    const stop = () => fail("stopped")
+    const broken = (err: Error) => fail(err.message)
+    const closed = (code: number | null) => fail(stderr.text(4000) || `exit ${code}`)
+    const noise = (chunk: Buffer) => stderr.add(chunk)
+    const data = (chunk: Buffer) => {
+      bytes += chunk.length
+      chunks.push(chunk)
+      if (bytes > 16 * 1024 * 1024) fail("output limit exceeded")
+      else if (chunk.at(-1) === 10) settle(() => resolve(Buffer.concat(chunks).toString("utf8")))
+    }
+    const timer = setTimeout(() => fail("timed out after 120 seconds"), 120_000)
+    child.stdout.on("data", data)
+    child.stderr.on("data", noise)
+    child.on("error", broken)
+    child.on("close", closed)
+    signal?.addEventListener("abort", stop, { once: true })
+    if (signal?.aborted) return stop()
+    send(child.stdin)
+  })
+}
+
+/** Each turn's readers, by folder; they stop when the turn's sandbox closes. */
+const readers = new WeakMap<Sandbox, Map<string, Reader>>()
+
+function reader(turn: Sandbox, dir: string): Reader {
+  let mine = readers.get(turn)
+  if (!mine) readers.set(turn, mine = new Map())
+  let found = mine.get(dir)
+  if (!found) {
+    mine.set(dir, found = new Reader(dir, turn.enabled))
+    turn.onClose(() => found!.stop())
+  }
+  return found
+}
+
+/**
+ * Run a filesystem tool in a credential-filtered child, honoring the turn's confinement choice.
+ * Reads share the turn's reader unless it is busy. Git, which can run a repository's own
+ * filters, and anything that writes get a child of their own under a policy made for that call.
+ */
 async function isolated(tool: Tool, args: Args, ctx: Context): Promise<string> {
+  if (ctx.sandbox && reads.includes(tool)) {
+    const own = reader(ctx.sandbox, ctx.dir)
+    if (!own.busy) return own.run(tool.name, args, ctx.signal)
+  }
   const sb = await confine(ctx.dir, !tool.readonly, ctx.sandbox?.enabled ?? true)
   try {
-    const script = fileURLToPath(new URL(import.meta.url.endsWith(".ts") ? "../files.ts" : "../files.js", import.meta.url))
-    const bundled = script.startsWith("/$bunfs")
-    const command = sb.execute([process.execPath, ...(bundled ? ["__tool"] : [script]), tool.name], [process.execPath, ...(bundled ? [] : [dirname(script), join(dirname(script), "..", "package.json")])])
-    return await new Promise<string>((resolve, reject) => {
-      const child = spawn(command.file, command.args, { cwd: ctx.dir, env: command.env, detached: true, stdio: ["pipe", "pipe", "pipe"] })
-      const chunks: Buffer[] = []
-      const stderr = collector()
-      let bytes = 0
-      let failure = ""
-      const kill = (reason: string) => {
-        failure ||= reason
-        group(child.pid, "SIGKILL")
-      }
-      const stop = () => kill("stopped")
-      const timer = setTimeout(() => kill("timed out after 120 seconds"), 120_000)
-      ctx.signal?.addEventListener("abort", stop, { once: true })
-      if (ctx.signal?.aborted) stop()
-      child.stdout.on("data", (chunk: Buffer) => {
-        bytes += chunk.length
-        if (bytes > 16 * 1024 * 1024) kill("output limit exceeded")
-        else chunks.push(chunk)
-      })
-      child.stderr.on("data", stderr.add)
-      child.on("error", (err) => { failure = err.message })
-      child.on("close", (code) => {
-        clearTimeout(timer)
-        ctx.signal?.removeEventListener("abort", stop)
-        if (failure || code !== 0) return reject(new Error(`confined ${tool.name} failed: ${failure || stderr.text(4000) || `exit ${code}`}`))
-        try {
-          const response = JSON.parse(Buffer.concat(chunks).toString("utf8"))
-          if (response.error) reject(new Error(response.error))
-          else resolve(response.result)
-        } catch (error) { reject(error) }
-      })
-      child.stdin?.on("error", () => {})
-      child.stdin?.end(JSON.stringify(args))
-    })
+    const child = launch(sb, tool.name, ctx.dir)
+    child.stdin.on("error", () => {})
+    const reply = JSON.parse(await reading(child, ctx.signal, tool.name, (stdin) => stdin.end(frame(args))))
+    if (reply.error) throw new Error(reply.error)
+    return reply.result
   } finally { await sb.close() }
 }
 
-/** Internal child entry point. Only local filesystem tools are available here. */
-export async function toolMain(name: string, input: string): Promise<string> {
-  const tool = [read, list, grep, git, writeTool, edit, project].find((t) => t.name === name)
-  try {
-    if (!tool) throw new Error("unknown filesystem tool")
-    return JSON.stringify({ result: await tool.run(JSON.parse(input), { dir: process.cwd() }) })
-  } catch (err) { return JSON.stringify({ error: (err as Error).message }) }
+/**
+ * Internal child entry point: answers each line of input with a line of output. Only local
+ * filesystem tools are available here, and a shared reader only has those that just read.
+ */
+export async function toolMain(name: string, input: AsyncIterable<string>, output: (line: string) => void): Promise<void> {
+  for await (const line of input) {
+    let reply: { result: string } | { error: string }
+    try {
+      const call = name === serve ? JSON.parse(line) as { name: string; args: Args } : { name, args: JSON.parse(line) as Args }
+      const tool = (name === serve ? reads : [git, writeTool, edit, ...reads]).find((t) => t.name === call.name)
+      if (!tool) throw new Error("unknown filesystem tool")
+      reply = { result: await tool.run(call.args, { dir: process.cwd() }) }
+    } catch (err) { reply = { error: (err as Error).message } }
+    output(frame(reply))
+  }
 }
 
 /** Load parent-directory instructions without giving the credential-bearing process file access. */
@@ -130,12 +227,18 @@ export function secret(path: string): boolean {
   return /^\.env(\..+)?$/.test(name) && !/\.(example|sample|template|dist|defaults)$/.test(name)
 }
 
-/** Read one regular, singly linked file; aliases cannot bypass the environment-file guard. */
-async function contents(path: string): Promise<Buffer> {
+/** Where package managers hard-link files from a store they share between projects. */
+const packages = /[\\/](node_modules|site-packages)[\\/]/
+
+/**
+ * Read one regular, singly linked file; aliases cannot bypass the environment-file guard.
+ * `shared` also takes an installed package's, for reading only: an edit would reach its store.
+ */
+async function contents(path: string, shared = false): Promise<Buffer> {
   const file = await open(path, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK)
   try {
     const info = await file.stat()
-    if (!info.isFile() || info.nlink !== 1) throw new Error("only regular files without hard-link aliases can be read")
+    if (!info.isFile() || (info.nlink !== 1 && !(shared && packages.test(path)))) throw new Error("only regular files without hard-link aliases can be read")
     return await file.readFile()
   } finally { await file.close() }
 }
@@ -153,7 +256,7 @@ const read: Tool = {
   async run(args, { dir }) {
     const path = await resolve(dir, str(args, "path"))
     if (secret(path)) throw new Error(`${str(args, "path")} is an environment file, which holds secrets, so read doesn't open it; its example, like .env.example, is fine`)
-    const b = await contents(path)
+    const b = await contents(path, true)
     if (b.subarray(0, 8192).includes(0)) return `${str(args, "path")} is a binary file of ${b.length} bytes`
     const lines = b.toString("utf8").split("\n")
     if (lines.at(-1) === "") lines.pop()
@@ -233,7 +336,7 @@ const grep: Tool = {
       if (secret(rel)) continue
       const full = await resolve(dir, join(base, rel)).catch(() => undefined)
       if (!full || secret(full)) continue
-      const b = await contents(full).catch(() => undefined)
+      const b = await contents(full, true).catch(() => undefined)
       if (!b || b.length > 2 * 1024 * 1024 || b.subarray(0, 8192).includes(0)) continue
       const shown = relative(root, join(base, rel))
       const lines = b.toString("utf8").split("\n")
@@ -247,6 +350,9 @@ const grep: Tool = {
     return out.length ? out.join("\n") : "(no matches; try a shorter pattern, another spelling, or a wider path)"
   },
 }
+
+/** What a turn's shared reader runs: tools that only look at files and start no program. */
+const reads: Tool[] = [read, list, grep, project]
 
 const writeTool: Tool = {
   name: "write",
@@ -299,8 +405,8 @@ const shell: Tool = {
       const child = spawn(run.file, run.args, { cwd: dir, env: run.env, detached: true, stdio: ["ignore", "pipe", "pipe"] })
       const stdout = collector()
       const stderr = collector()
-      child.stdout.on("data", stdout.add)
-      child.stderr.on("data", stderr.add)
+      child.stdout.on("data", (data: Buffer) => stdout.add(data))
+      child.stderr.on("data", (data: Buffer) => stderr.add(data))
       let ended = ""
       const kill = (why: string) => {
         if (ended) return
@@ -358,7 +464,7 @@ function collector() {
       if (whole && whole.length <= limit) return whole.toString("utf8")
       const start = (whole ?? head).subarray(0, limit / 4)
       const end = (whole ?? tail).subarray(-(limit - start.length))
-      return `${start}\n[${total - start.length - end.length} bytes cut]\n${end}`
+      return `${start.toString()}\n[${total - start.length - end.length} bytes cut]\n${end.toString()}`
     },
   }
 }

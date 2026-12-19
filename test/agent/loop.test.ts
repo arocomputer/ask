@@ -5,7 +5,7 @@ import { join } from "node:path"
 import { describe, test } from "node:test"
 import type { Model, Protocol } from "../../src/providers/catalog.ts"
 import { interrupted, run, toolset, type Checkpoint } from "../../src/agent/loop.ts"
-import { connect, type Message } from "../../src/providers/client.ts"
+import { connect, type Message, type Provider } from "../../src/providers/client.ts"
 import { responses } from "@arocomputer/ai"
 import { serve } from "../fake.ts"
 
@@ -225,6 +225,21 @@ describe("loop", () => {
     } finally {
       await fake.close()
     }
+  })
+
+  test("a failed early compaction isn't paid for again on every step", async () => {
+    let summaries = 0
+    let steps = 0
+    const provider: Provider = {
+      async complete(request) {
+        if (!request.tools.length) { summaries++; throw new Error("summary failed") }
+        const done = ++steps > 5
+        return { message: { role: "assistant", text: done ? "done" : "", calls: done ? [] : [{ id: `c${steps}`, name: "missing", arguments: "{}" }] }, usage: { input: 900, output: 1, cached: 0 } }
+      },
+    }
+    const r = await run({ provider, model: "m", dir: project(), prompt: "Go", instructions: "s", contextLimit: 1000 })
+    assert.equal(r.answer, "done")
+    assert.equal(summaries, 1)
   })
 
   test("an older result with the same id does not hide an interrupted call", () => {

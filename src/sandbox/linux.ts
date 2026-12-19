@@ -57,7 +57,7 @@ export function mounts(): boolean {
   const candidates = [join(dirname(process.execPath), "ask.bwrap"), fileURLToPath(new URL(`../../native/build/ask.bwrap-${process.arch}`, import.meta.url)),
     ...(process.env.PATH ?? "").split(delimiter).map((dir) => resolve(dir, "bwrap"))]
   bubblewrap = undefined
-  for (const path of [...new Set(candidates)]) {
+  for (const path of new Set(candidates)) {
     if (!runnable(path)) continue
     const candidate = realpathSync(path)
     if (spawnSync(candidate, [...mountArgs, "--proc", "/proc", "--dev", "/dev", "--", "/bin/true"], { timeout: 5000, stdio: "ignore" }).status !== 0) continue
@@ -68,7 +68,7 @@ export function mounts(): boolean {
 }
 
 /** Namespace/root setup shared by discovery and every tool launch. */
-const mountArgs = ["--die-with-parent", "--new-session", "--unshare-user", "--unshare-pid", "--unshare-net", "--ro-bind", "/", "/"]
+const mountArgs = ["--die-with-parent", "--new-session", "--unshare-user", "--unshare-pid", "--unshare-ipc", "--unshare-net", "--ro-bind", "/", "/"]
 
 /** The kernel's Landlock ABI version, as ask.sandbox reports it; 0 without Landlock or the helper. */
 export function abi(): number {

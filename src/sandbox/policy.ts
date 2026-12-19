@@ -103,6 +103,8 @@ export function policy(dir: string, tmp: string, write = true): Policy {
   tmp = realpathSync(tmp)
   const git = gitDir(dir)
   const protectedPaths: string[] = []
+  // Nested repositories count too, except in installed packages: looking through those took
+  // most of the time an edit needs, and package managers leave no repository there.
   const walk = (path: string) => {
     for (const entry of readdirSync(path, { withFileTypes: true })) {
       const child = join(path, entry.name)
@@ -113,15 +115,17 @@ export function policy(dir: string, tmp: string, write = true): Policy {
         const common = gitDir(path)
         if (common) protectedPaths.push(realpathSync(common))
       }
-      else if (entry.isDirectory()) walk(child)
+      else if (entry.isDirectory() && entry.name !== "node_modules") walk(child)
     }
   }
   if (write) {
     walk(dir)
     if (git) protectedPaths.push(realpathSync(git), ...configuration(dir, dir))
   }
-  // A pre-existing writable hardlink would bypass a read-only mount of the other name.
+  // A pre-existing writable hardlink would bypass a read-only mount of the other name. Objects
+  // are exempt: a local clone hard-links them, and Git checks their content against their name.
   const check = (path: string) => {
+    if (basename(path) === "objects" && existsSync(join(dirname(path), "HEAD"))) return
     const s = lstatSync(path)
     if (s.isFile() && s.nlink > 1) throw new Error(`Git metadata has hardlink aliases: ${path}`)
     if (s.isDirectory()) for (const name of readdirSync(path)) check(join(path, name))

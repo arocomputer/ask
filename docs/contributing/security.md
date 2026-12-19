@@ -20,7 +20,8 @@ Environment filtering remains, but account-readable files and network access are
 - **Confine filesystem tools in child processes.** Implemented the existing OS boundary around
   read/list/grep/git/write/edit, with no workspace write grant for read-only tools. This removes
   filesystem execution from the credential-bearing parent without another native file protocol.
-  File reads now reject non-regular files and hard-link aliases using the opened descriptor,
+  File reads now reject non-regular files and hard-link aliases using the opened descriptor
+  (an installed package's files may be hard links, for reading only),
   and use `O_NOFOLLOW` on the final component. A `realpath` check followed by a separate open
   has a race. On Linux, investigate `openat2` with a pinned root descriptor and
   `RESOLVE_BENEATH` plus `RESOLVE_NO_MAGICLINKS`; `O_NOFOLLOW` alone covers only the final
@@ -76,13 +77,22 @@ Environment filtering remains, but account-readable files and network access are
 
 ## Codex comparison
 
-At commit `faeb379646bdbad016e11f7c9ca91113cad4bc9d`, Codex uses bubblewrap and seccomp on Linux,
-and Seatbelt on macOS. Its Linux policy layers writable roots over read-only mounts, then protects
-metadata paths; its macOS policy excludes protected paths from writable roots and handles ancestor
-renames. Both implementations have substantial machinery for aliases, nested paths, sockets and
-failure handling. Reuse the design principles and test cases, not a small subset of flags presented
-as equivalent protection. Copying source code also requires compliance with Codex's Apache-2.0
-license.
+Compared again at commit `8aedba0` (2026-12-19). Codex uses bubblewrap and seccomp on Linux and
+Seatbelt on macOS. It confines its own file operations too, and reuses a confined helper for reads
+while writes get a fresh one; ask's shared reader follows that design.
+
+- **Taken from Codex:** the shared reader, a private IPC namespace, refusing `request_key`, and
+  denying the macOS fcntls that change a file through a read-only descriptor. Ask also refuses
+  `keyctl` and `add_key`, since the login session's keyring stays readable without them.
+- **Where ask is stricter:** Codex by default lets commands read the whole disk and write `/tmp`.
+  Ask hides the home folder and gives commands a private temporary folder. Codex protects the
+  top-level `.git`; ask also protects nested repositories.
+- **Where Codex is stricter:** it makes the project's `.agents`, `.codex` and `.aws` read-only,
+  since other programs act on them. Ask leaves them writable: tasks are asked to edit them, and
+  the changes show in the diff.
+- **Not needed here:** its network proxy, per-path permission profiles and Windows sandbox.
+
+Copying source code also requires compliance with Codex's Apache-2.0 license.
 
 ## Sources
 
@@ -91,5 +101,5 @@ license.
 - [Bubblewrap upstream README and limitations](https://github.com/containers/bubblewrap/blob/main/README.md)
 - [Apple XNU fcntl.h](https://github.com/apple-oss-distributions/xnu/blob/main/bsd/sys/fcntl.h)
 - [Apple: Race Conditions and Secure File Operations](https://developer.apple.com/library/archive/documentation/Security/Conceptual/SecureCodingGuide/Articles/RaceConditions.html)
-- [Codex Linux sandbox](https://github.com/openai/codex/blob/faeb379646bdbad016e11f7c9ca91113cad4bc9d/codex-rs/linux-sandbox/src/bwrap.rs)
-- [Codex macOS sandbox](https://github.com/openai/codex/blob/faeb379646bdbad016e11f7c9ca91113cad4bc9d/codex-rs/sandboxing/src/seatbelt.rs)
+- [Codex Linux sandbox](https://github.com/openai/codex/blob/8aedba0c4f5e0f52abb8e49388d9cc8b1f84ec1e/codex-rs/linux-sandbox/src/bwrap.rs)
+- [Codex macOS sandbox](https://github.com/openai/codex/blob/8aedba0c4f5e0f52abb8e49388d9cc8b1f84ec1e/codex-rs/sandboxing/src/seatbelt.rs)

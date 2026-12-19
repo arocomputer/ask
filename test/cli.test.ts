@@ -47,35 +47,6 @@ describe("cli", { concurrency: 4 }, () => {
     writeFileSync(join(home, "cache", "models.json"), JSON.stringify({ fake: { id: "fake", name: "Fake", env: [], models: {} } }))
     assert.match((await run(["models", "fake"])).stderr, /No supported models found for the requested providers/)
   })
-  test("legacy records and transcripts are readable without conversion or cleanup", async () => {
-    const { home, run } = await setup([])
-    const folder = join(home, "agent", "sessions", "20260101-abc123")
-    mkdirSync(folder, { recursive: true })
-    const record = JSON.stringify({ id: "abc123", dir: "/old/worktree", turns: [{ prompt: "Old task", state: "succeeded", started: "2026-01-01", answer: "Original" }] })
-    const transcript = '[{"native":"original-format"}]\n'
-    writeFileSync(join(folder, "session.json"), record)
-    writeFileSync(join(folder, "transcript.json"), transcript)
-    assert.match((await run(["legacy"])).stdout, /abc123.*Old task/)
-    assert.equal((await run(["legacy", "abc123"])).stdout, record)
-    assert.equal((await run(["legacy", "abc123", "--transcript"])).stdout, transcript)
-    assert.notEqual((await run(["legacy", "../../auth"])).code, 0)
-    const clean = await run(["clean", "--yes", "--superseded"])
-    assert.notEqual(clean.code, 0)
-    assert.match(clean.stderr, /no files were deleted/)
-    assert.equal(readFileSync(join(folder, "session.json"), "utf8"), record)
-    assert.equal(readFileSync(join(folder, "transcript.json"), "utf8"), transcript)
-  })
-
-  test("legacy isolation or spending settings cannot be silently ignored", async () => {
-    const { home, ask } = await setup([])
-    for (const [key, value] of Object.entries({ worktree: true, max_cost: 2, worktrees: "/custom/{name}", branches: "agent/{name}" })) {
-      writeFileSync(join(home, "config.json"), JSON.stringify({ model: "fake/m", [key]: value }))
-      const result = await ask({ start: [{ prompt: "Task" }] })
-      assert.match(result.error.message, /legacy config settings need migration/)
-      assert.equal(existsSync(join(home, "sessions")), false)
-    }
-  })
-
   test("sandbox preparation failures finish the turn and release its worker lock", async () => {
     const { home, project, ask } = await setup([])
     const metadata = join(project, "metadata")
@@ -252,8 +223,11 @@ describe("cli", { concurrency: 4 }, () => {
     const { tasks } = await ask({ start: [{ prompt: "Task" }] })
     await new Promise((ok) => setTimeout(ok, 300))
     await ask({ stop: [tasks[0].id] })
-    const r = await ask({ continue: tasks[0].id, wait: 30 })
+    const again = await ask({ continue: tasks[0].id })
+    assert.equal(again.hint, undefined, "the caller stopped it, not the host")
+    const r = await ask({ collect: [tasks[0].id], wait: 30 })
     assert.equal(r.tasks[0].answer, "Done.")
+    assert.equal(r.tasks[0].resumed, undefined)
     assert.deepEqual(fake.requests.at(-1).messages.slice(1).map((m: any) => m.content), ["Task"])
   })
 
@@ -263,6 +237,15 @@ describe("cli", { concurrency: 4 }, () => {
     const second = await ask({ continue: first.tasks[0].id, prompt: "Second question", wait: 30 })
     assert.equal(second.tasks[0].answer, "Second answer.")
     assert.deepEqual(fake.requests[1].messages.slice(1).map((m: any) => m.content), ["First question", "First answer.", "Second question"])
+  })
+
+  test("a turn that ended before saving anything keeps its place in the conversation", async () => {
+    const { ask, fake, home } = await setup([{ text: "First." }, { calls: [{ name: "read", args: { path: "port.txt" } }] }, { text: "Second." }])
+    const id = (await ask({ start: [{ prompt: "First question" }], wait: 30 })).tasks[0].id
+    writeFileSync(join(home, "sessions", id, "transcript.json"), "[]")
+    await ask({ continue: id, prompt: "Second question", wait: 30 })
+    assert.deepEqual(fake.requests[1].messages.slice(1).map((m: any) => m.content), ["First question", "Second question"])
+    assert.deepEqual((await ask({ show: id })).tasks[0].steps, ["read port.txt"])
   })
 
   test("continue waits for a finished turn's worker to let go", async () => {
@@ -303,6 +286,11 @@ describe("cli", { concurrency: 4 }, () => {
     const r = await ask({ start: [{ prompt: "Slow", timeout: 1 }], wait: 20 })
     assert.equal(r.tasks[0].state, "failed")
     assert.equal(r.tasks[0].error.message, "timed out after 1 seconds")
+  })
+
+  test("a timeout longer than a timer can hold is refused", async () => {
+    const { ask } = await setup([{ text: "unused" }])
+    assert.equal((await ask({ start: [{ prompt: "Task", timeout: 3_000_000 }] })).error.message, "start[0].timeout must be at most 2000000 seconds")
   })
 
   test("dir sets where a task works", async () => {
