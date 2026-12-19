@@ -267,7 +267,7 @@ async function evaluate(code: string, names: string[], next: () => Promise<unkno
       const head = text.slice(0, at + 1)
       const tail = text.slice(at + 1)
       // A line that opens with an operator or bracket continues the statement before it.
-      if (!tail.trim() || (at >= 0 && text[at] === "\n" && /^\s*[-+*/%.,(\[?:&|=<>`]/.test(tail))) continue
+      if (!tail.trim() || (at >= 0 && text[at] === "\n" && /^\s*[-+*/%.,([?:&|=<>`]/.test(tail))) continue
       tries++
       if (!compiles(head)) continue
       const returned = `${head}return (${tail}\n)`

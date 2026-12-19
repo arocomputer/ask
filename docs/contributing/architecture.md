@@ -102,14 +102,14 @@ Two more are kept by tests and review:
 ```sh
 bun install
 bun src/cli.ts doctor      # or node src/cli.ts
-npm run check && npm test  # the typecheck, then the tests under Node and Bun
+bun run check && bun run lint && bun run test  # types, lint, then the tests under Node and Bun
 ```
 
-Only changing the engine needs `npm run bundle:quickjs` (after `bun install`); review the lockfile
+Only changing the engine needs `bun run bundle:quickjs` (after `bun install`); review the lockfile
 and license notices when updating it. The host policy and broker are reviewed and tested separately
 from this dependency.
 
 Set `ASK_HOME` to a scratch folder to keep a development build away from your sessions.
-`npm test` ignores global/system Git configuration so fixture worktrees do not inherit user or
+`bun run test` ignores global/system Git configuration so fixture worktrees do not inherit user or
 runner checkout filters. Individual test commands can use `GIT_CONFIG_GLOBAL=/dev/null
 GIT_CONFIG_NOSYSTEM=1` for the same isolation; repository-local security tests still apply.

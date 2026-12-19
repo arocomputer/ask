@@ -63,7 +63,9 @@ and changes with `status`, `diff`, `log`, `show` and `blame`, and look around th
 repository with `grep`, `ls-files`, `ls-tree`, `rev-parse`, `rev-list`, `merge-base`,
 `cat-file`, and `branch` and `tag` to list. They have no shell
 or file editing tools. The file reader refuses `.env` and `.env.local`, and
-`grep` skips them. Example files such as `.env.example` remain readable.
+`grep` skips them. Example files such as `.env.example` remain readable. Both also
+pass over hard-linked files, which could be another name for one of those, except
+in installed packages (`node_modules`, `site-packages`).
 
 **Web access is separate.** Both kinds of tasks have `fetch` and `search`.
 Fetch reads text from public web addresses. Local services, private networks and
@@ -88,7 +90,8 @@ run in confined child processes by default. These restrictions apply to commands
 - Commands have no network access. Ask handles `fetch` and `search` separately.
 - Commands can’t signal or inspect other programs or gain privileges with `sudo`.
 - Git metadata stays read-only, including linked worktrees and nested repositories.
-  Ask refuses symlinked `.git` entries and hardlinked metadata files. Cleanup
+  Ask refuses symlinked `.git` entries and hardlinked metadata files, except the
+  objects a local clone shares. Cleanup
   leaves concurrent Git changes alone.
 
 ## Platform requirements

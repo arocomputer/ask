@@ -8,8 +8,9 @@ or Bun.
 
 ```sh
 bun install --frozen-lockfile            # install the pinned client, development tools and pre-commit hook
-npm run check                            # the typecheck
-npm test                                 # every test, under Node and then Bun
+bun run check                            # the typecheck (bun check)
+bun run lint                             # bun lint; its rules are in bunfig.toml
+bun run test                             # every test, under Node and then Bun
 node --test test/cli.test.ts             # one area; --test-name-pattern="..." for one behavior
                                          # (the sandbox tests compile native/sandbox.c with cc)
 bun src/cli.ts doctor                    # run this checkout (node src/cli.ts works too)
@@ -45,7 +46,7 @@ or the site refuses the sync and keeps what it had.
 
 Run `bun bench/run.ts list` to see the benchmark suites. Compare performance
 before shipping changes to prompts, tools or the delegation skill. Benchmarks
-spend quota and run separately from `npm test`.
+spend quota and run separately from `bun run test`.
 
 ## Conventions
 

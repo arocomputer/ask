@@ -67,7 +67,8 @@ interrupted, but a completed side effect is not rolled back.
 
 Git metadata protection covers regular, nested and linked repositories discovered at setup,
 including configuration files included from within the workspace. Missing or symlinked writable
-include paths, symlinked `.git` entries and hardlinked metadata files are refused. Staging and committing are
+include paths, symlinked `.git` entries and hardlinked metadata files are refused; Git's
+objects may be hard links, as a local clone makes them. Staging and committing are
 deliberately unavailable. Cleanup removes scratch only, never restores repository state.
 This avoids the old cleanup race with concurrent tasks or user edits.
 

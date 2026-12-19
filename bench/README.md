@@ -18,7 +18,7 @@ bun bench/run.ts compare callers baseline candidate
 
 `--reps` repeats cases; `--parallel` defaults to one to limit provider contention. Sandbox
 and compaction run their measurements serially. Live suites require `--live`, spend
-quota, and are not run by `npm test`. `--ask` defaults to the checkout hosting the
+quota, and are not run by `bun run test`. `--ask` defaults to the checkout hosting the
 runner. Commit the code under test before running: the runner copies the committed
 `src/`, `native/` and `package.json` to scratch, including when you test another checkout.
 

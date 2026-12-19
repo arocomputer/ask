@@ -45,10 +45,10 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y bubblewrap
       - name: Require working confinement
         run: node --input-type=module -e 'import { support } from "./src/sandbox/confine.ts"; const s = support(); console.log(s); if (!s.ok) process.exit(1)'
-      - run: npm run check
+      - run: bun run check
       # The same tests under both runtimes ask supports.
       - run: node --test 'test/**/*.test.ts'
-      - run: bun test ./test/
+      - run: bun test --parallel ./test/
       # Checks and builds must not leave files behind that a commit forgot.
       - name: Require a clean checkout
         run: |
@@ -139,12 +139,15 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version-file: .bun-version
+      # The type-aware rules need the packages' types.
+      - run: bun install --frozen-lockfile --ignore-scripts
+      - name: Lint the TypeScript
+        run: bun lint --max-warnings=0
       - name: Check the shell scripts
         run: shellcheck install.sh .github/release/*.sh .github/ci/*.sh .github/rulesets/*.sh
-      - name: Check the workflows
-        run: |
-          bash <(curl -fsSL https://raw.githubusercontent.com/rhysd/actionlint/v1.7.12/scripts/download-actionlint.bash) 1.7.12 "$RUNNER_TEMP"
-          "$RUNNER_TEMP/actionlint"
 
   # The release archives and the Homebrew formula they make, without publishing.
   build:

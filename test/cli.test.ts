@@ -37,7 +37,7 @@ async function setup(replies: Reply[]) {
   return { fake, home, project, run, ask }
 }
 
-describe("cli", () => {
+describe("cli", { concurrency: 4 }, () => {
   test("empty model lists distinguish missing connections from unavailable selections", async () => {
     const { home, run } = await setup([])
     writeFileSync(join(home, "config.json"), JSON.stringify({ models: ["fake/missing"] }))
@@ -272,8 +272,11 @@ describe("cli", () => {
     const { tasks } = await ask({ start: [{ prompt: "Task" }] })
     await new Promise((ok) => setTimeout(ok, 300))
     await ask({ stop: [tasks[0].id] })
-    const r = await ask({ continue: tasks[0].id, wait: 30 })
+    const again = await ask({ continue: tasks[0].id })
+    assert.equal(again.hint, undefined, "the caller stopped it, not the host")
+    const r = await ask({ collect: [tasks[0].id], wait: 30 })
     assert.equal(r.tasks[0].answer, "Done.")
+    assert.equal(r.tasks[0].resumed, undefined)
     assert.deepEqual(fake.requests.at(-1).messages.slice(1).map((m: any) => m.content), ["Task"])
   })
 
@@ -283,6 +286,27 @@ describe("cli", () => {
     const second = await ask({ continue: first.tasks[0].id, prompt: "Second question", wait: 30 })
     assert.equal(second.tasks[0].answer, "Second answer.")
     assert.deepEqual(fake.requests[1].messages.slice(1).map((m: any) => m.content), ["First question", "First answer.", "Second question"])
+  })
+
+  test("a turn that ended before saving anything keeps its place in the conversation", async () => {
+    const { ask, fake, home } = await setup([{ text: "First." }, { calls: [{ name: "read", args: { path: "port.txt" } }] }, { text: "Second." }])
+    const id = (await ask({ start: [{ prompt: "First question" }], wait: 30 })).tasks[0].id
+    writeFileSync(join(home, "sessions", id, "transcript.json"), "[]")
+    await ask({ continue: id, prompt: "Second question", wait: 30 })
+    assert.deepEqual(fake.requests[1].messages.slice(1).map((m: any) => m.content), ["First question", "Second question"])
+    assert.deepEqual((await ask({ show: id })).tasks[0].steps, ["read port.txt"])
+  })
+
+  test("continue waits for a finished turn's worker to let go", async () => {
+    const { ask, home } = await setup([{ text: "First answer." }, { text: "Second answer." }])
+    const first = await ask({ start: [{ prompt: "First question" }], wait: 30 })
+    const sessions = join(home, "sessions")
+    const folder = join(sessions, readdirSync(sessions).find((name) => name.includes(first.tasks[0].id))!)
+    // Stands in for a worker that has saved its answer but not yet released the session.
+    const worker = spawn(process.execPath, ["-e", "setTimeout(() => {}, 1500)", "__worker", folder], { stdio: "ignore" })
+    writeFileSync(join(folder, "lock"), JSON.stringify({ pid: worker.pid }))
+    const second = await ask({ continue: first.tasks[0].id, prompt: "Second question", wait: 30 })
+    assert.equal(second.tasks?.[0].answer, "Second answer.", JSON.stringify(second.error))
   })
 
   test("a write task lists the files it changed", async () => {
@@ -328,6 +352,11 @@ describe("cli", () => {
     assert.equal(r.tasks[0].error.message, "timed out after 1 seconds")
   })
 
+  test("a timeout longer than a timer can hold is refused", async () => {
+    const { ask } = await setup([{ text: "unused" }])
+    assert.equal((await ask({ start: [{ prompt: "Task", timeout: 3_000_000 }] })).error.message, "start[0].timeout must be at most 2000000 seconds")
+  })
+
   test("dir sets where a task works", async () => {
     const { ask, fake, project } = await setup([{ calls: [use("read", { path: "other.txt" })] }, { text: "ok" }])
     mkdirSync(join(project, "elsewhere"))
@@ -358,7 +387,7 @@ describe("cli", () => {
     const { run, home } = await setup([{ text: "unused" }])
     const r = await run(["settings-typo"])
     assert.equal(r.code, 2)
-    assert.match(r.stderr, /^error  unknown command "settings-typo"/)
+    assert.match(r.stderr, /^error {2}unknown command "settings-typo"/)
     assert.throws(() => readdirSync(join(home, "sessions")))
   })
 

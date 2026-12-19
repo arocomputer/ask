@@ -61,9 +61,11 @@ export function text(html: string): string {
     .replace(/<br\s*\/?>|<\/(p|div|li|tr|h[1-6]|pre|section|article)>/gi, "\n")
     .replace(/<li\b[^>]*>/gi, "- ")
     .replace(/<[^>]+>/g, "")
-    .replace(/&(#x?[0-9a-f]+|\w+);/gi, (m, e: string) =>
-      e[0] === "#" ? String.fromCodePoint(e[1] === "x" || e[1] === "X" ? parseInt(e.slice(2), 16) : Number(e.slice(1))) : (entities[e.toLowerCase()] ?? m),
-    )
+    .replace(/&(#x[0-9a-f]+|#\d+|\w+);/gi, (m, e: string) => {
+      if (e[0] !== "#") return entities[e.toLowerCase()] ?? m
+      const code = Number(e.slice(1).replace(/^x/i, "0x"))
+      return code <= 0x10ffff ? String.fromCodePoint(code) : m
+    })
     .replace(/[ \t]+/g, " ")
     .replace(/\n\s*\n\s*/g, "\n\n")
     .trim()

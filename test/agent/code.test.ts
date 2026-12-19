@@ -47,7 +47,7 @@ test("a script that ends in an expression returns its value, and only then", asy
 })
 
 test("a result reads as its text and carries the tool's fields", async () => {
-  const grep: Tool = { ...tool("grep", true, async (args) => JSON.stringify({ text: `a.ts:2:${args.pattern}`, data: { matches: [{ path: "a.ts", line: 2 }] } })), structured: "{ matches }" }
+  const grep: Tool = { ...tool("grep", true, async (args) => JSON.stringify({ text: `a.ts:2:${String(args.pattern)}`, data: { matches: [{ path: "a.ts", line: 2 }] } })), structured: "{ matches }" }
   const output = await execute(`
     const r = await tools.grep({ pattern: /TODO/i });
     return [r.matches[0].line, r.split(":")[0], r + "!", r.length, JSON.stringify(r), r.text];
@@ -79,7 +79,7 @@ test("a field returned whole shows the result, unless it was changed or says mor
 })
 
 test("returned text comes out as labeled blocks, not escaped inside JSON", async () => {
-  const read = tool("read", true, async ({ path }) => `1\tin "${path}"\n2\tend\n`)
+  const read = tool("read", true, async ({ path }) => `1\tin "${String(path)}"\n2\tend\n`)
   const output = await execute(`const [a, b] = await Promise.all([tools.read({ path: "a" }), tools.read({ path: "b" })]); return { a, b, count: 2 }`, [read])
   assert.equal(output, '=== a ===\n1\tin "a"\n2\tend\n\n=== b ===\n1\tin "b"\n2\tend\n\ncount: 2')
 })
@@ -133,16 +133,16 @@ test("independent reads overlap and mutations are barriers", { timeout: 6000 }, 
   const log: string[] = []
   const simultaneous = Promise.withResolvers<void>()
   const read = tool("read", true, async ({ which }) => {
-    log.push(`start ${which}`)
+    log.push(`start ${String(which)}`)
     if (which === 2) simultaneous.resolve()
     if (which === 1) await simultaneous.promise
-    log.push(`end ${which}`)
+    log.push(`end ${String(which)}`)
     return String(which)
   })
   const write = tool("write", false, async ({ which }) => {
-    log.push(`start ${which}`)
+    log.push(`start ${String(which)}`)
     await wait(15)
-    log.push(`end ${which}`)
+    log.push(`end ${String(which)}`)
     return String(which)
   })
   const output = await execute(`return await Promise.all([

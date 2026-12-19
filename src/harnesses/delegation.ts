@@ -36,7 +36,7 @@ type Container = { open: Token; entries: Entry[]; fields: Map<string, Entry> }
 /** Find JSON/JSONC container spans, treating comments and trailing commas as trivia. */
 function containers(source: string, jsonc: boolean): Container {
   const tokens: Token[] = []
-  for (const m of source.matchAll(/"(?:\\[\s\S]|[^"\\])*"|\/\/[^\r\n]*|\/\*[\s\S]*?\*\/|[{}\[\]:,]|[^\s"/{}\[\]:,]+|\S/g)) {
+  for (const m of source.matchAll(/"(?:\\[\s\S]|[^"\\])*"|\/\/[^\r\n]*|\/\*[\s\S]*?\*\/|[{}[\]:,]|[^\s"/{}[\]:,]+|\S/g)) {
     if (jsonc && (m[0].startsWith("//") || m[0].startsWith("/*"))) continue
     tokens.push({ text: m[0], at: m.index, end: m.index + m[0].length })
   }

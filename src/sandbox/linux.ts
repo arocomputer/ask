@@ -57,7 +57,7 @@ export function mounts(): boolean {
   const candidates = [join(dirname(process.execPath), "ask.bwrap"), fileURLToPath(new URL(`../../native/build/ask.bwrap-${process.arch}`, import.meta.url)),
     ...(process.env.PATH ?? "").split(delimiter).map((dir) => resolve(dir, "bwrap"))]
   bubblewrap = undefined
-  for (const path of [...new Set(candidates)]) {
+  for (const path of new Set(candidates)) {
     if (!runnable(path)) continue
     const candidate = realpathSync(path)
     if (spawnSync(candidate, [...mountArgs, "--proc", "/proc", "--dev", "/dev", "--", "/bin/true"], { timeout: 5000, stdio: "ignore" }).status !== 0) continue

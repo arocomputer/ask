@@ -157,8 +157,10 @@ export function policy(dir: string, tmp: string, write = true): Policy {
     walk(dir)
     if (git) protectedPaths.push(realpathSync(git), ...configuration(dir, dir))
   }
-  // A pre-existing writable hardlink would bypass a read-only mount of the other name.
+  // A pre-existing writable hardlink would bypass a read-only mount of the other name. Objects
+  // are exempt: a local clone hard-links them, and Git checks their content against their name.
   const check = (path: string) => {
+    if (basename(path) === "objects" && existsSync(join(dirname(path), "HEAD"))) return
     const s = lstatSync(path)
     if (s.isFile() && s.nlink > 1) throw new Error(`Git metadata has hardlink aliases: ${path}`)
     if (s.isDirectory()) for (const name of readdirSync(path)) check(join(path, name))

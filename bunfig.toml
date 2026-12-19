@@ -1,0 +1,14 @@
+# bun lint: Bun's default and correctness rules, less the ones Ask breaks on purpose.
+[lint.rules]
+"no-control-regex" = "off" # terminal escapes are matched by design
+"@typescript-eslint/no-explicit-any" = "off" # the benchmarks read other agents' untyped output
+"no-empty" = ["error", { allowEmptyCatch = true }]
+# node:test tracks the promises test() and describe() return.
+"@typescript-eslint/no-floating-promises" = ["error", { allowForKnownSafeCalls = [{ from = "package", package = "node:test", name = ["test", "describe", "suite", "it", "before", "after", "beforeEach", "afterEach"] }] }]
+# Terminal text is measured one code point at a time.
+"@typescript-eslint/no-misused-spread" = "off"
+# Arguments and bodies are read as text whatever they hold.
+"@typescript-eslint/no-base-to-string" = "off"
+
+[lint.categories]
+correctness = "error"

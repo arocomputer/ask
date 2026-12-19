@@ -112,7 +112,7 @@ export async function access(h: Home, renew = false): Promise<string> {
         )
       ) {
         save(h, { ...now, access_token: undefined, refresh_token: undefined, expires_at: undefined })
-        throw new Error("the ChatGPT sign-in has ended; run ask settings to sign in again")
+        throw new Error("the ChatGPT sign-in has ended; run ask settings to sign in again", { cause: err })
       }
       throw err
     }
@@ -145,6 +145,6 @@ export async function models(h: Home, refresh = false): Promise<PlanModel[]> {
     return list
   } catch (err) {
     if (cached.models) return cached.models
-    throw new Error(`cannot list your ChatGPT models: ${(err as Error).message}`)
+    throw new Error(`cannot list your ChatGPT models: ${(err as Error).message}`, { cause: err })
   }
 }

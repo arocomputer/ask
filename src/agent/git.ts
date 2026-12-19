@@ -2,14 +2,15 @@
 // diff, log, show, blame) and look around the repository (grep, ls-files, ls-tree, rev-parse,
 // rev-list, merge-base, cat-file, and branch and tag held to listing). Every command here only
 // reads. tools.ts runs it in a read-only OS sandbox, since Git may execute configured clean
-// filters even for status. It also disables external diffs and signature checks (which would
-// start gpg.program), no filesystem monitor, no pager, no optional locks; and no option that
-// writes a file (--output), reads outside the repository (--no-index), or starts a program
+// filters even for status. It also turns off external diffs, signature checks (which would
+// start gpg.program), the filesystem monitor, the pager and optional locks, and takes no option
+// that writes a file (--output), reads outside the repository (--no-index), or starts a program
 // (a pager for grep, filters for cat-file).
 
 import { execFile } from "node:child_process"
+import { relative, resolve, sep } from "node:path"
 import { result } from "./context.ts"
-import type { Tool } from "./tools.ts"
+import { secret, type Tool } from "./tools.ts"
 
 const commands = ["status", "diff", "log", "show", "blame", "grep", "ls-files", "ls-tree", "rev-parse", "rev-list", "merge-base", "cat-file", "branch", "tag"]
 // After a command, -c and -C are that command's own flags (grep's count and context, diff's
@@ -24,6 +25,14 @@ const listing: Record<string, RegExp> = {
   branch: /^(-a|-r|-v|-vv|-l|-i|--all|--remotes|--verbose|--list|--ignore-case|--show-current|--(no-)?(contains|merged)|--points-at|--sort=.+|--format=.+)$/,
   tag: /^(-l|-i|-n\d*|--list|--ignore-case|--(no-)?(contains|merged)|--points-at|--sort=.+|--format=.+)$/,
 }
+/**
+ * grep can open a pager and cat-file can run filters, under names git also takes shortened or
+ * bundled (`-nOless`, `--open=less`), so they too get only the flags listed here.
+ */
+const allowed: Record<string, RegExp> = {
+  grep: /^(--|-\d+|-[aIinwvhHEGPFlLcoWpqrz]*([ABCm]\d*|e.*)?|--(cached|and|or|not|all-match|ignore-case|word-regexp|invert-match|extended-regexp|basic-regexp|perl-regexp|fixed-strings|line-number|column|full-name|name-only|files-with-matches|files-without-match|only-matching|count|heading|break|show-function|function-context|quiet|null|text)|--(context|after-context|before-context|max-count|max-depth)(=\d+)?)$/,
+  "cat-file": /^-[tspe]$/,
+}
 const limit = 32 * 1024
 
 /** git with the repository unable to start anything, whatever its config says. */
@@ -36,6 +45,20 @@ const off: Record<string, string[]> = {
   show: ["--no-ext-diff", "--no-textconv", "--no-show-signature"],
   blame: ["--no-textconv"],
   grep: ["--no-textconv"],
+}
+
+/** blame's options that print or parse any file they are given, however git lets them be shortened. */
+const foreign = /^--(con|ignore-revs)/
+
+/**
+ * Why `git diff` may not take a path. Given one outside the repository, or run outside one, it
+ * compares plain files as with --no-index, which would print what `read` refuses.
+ */
+function unreadable(dir: string, path: string): string | undefined {
+  if (path.startsWith("-")) return
+  const from = relative(dir, resolve(dir, path))
+  if (from === ".." || from.startsWith(`..${sep}`)) return `${path} is outside the working directory`
+  if (secret(path)) return `${path} is an environment file, which holds secrets`
 }
 
 export const git: Tool = {
@@ -54,7 +77,7 @@ export const git: Tool = {
     const args = Array.isArray(input.args) ? input.args.map(String) : []
     const [command, ...given] = args
     if (!commands.includes(command)) return Promise.reject(new Error(`git takes one of ${commands.join(", ")}; nothing here changes the repository`))
-    const bad = given.find((a) => refused.test(a))
+    const bad = given.find((a) => refused.test(a) || (command === "blame" && foreign.test(a)) || (allowed[command] && a.startsWith("-") && !allowed[command].test(a)))
     if (bad) return Promise.reject(new Error(`${bad} isn't allowed here`))
     let rest = given
     if (listing[command]) {
@@ -63,6 +86,8 @@ export const git: Tool = {
       if (other) return Promise.reject(new Error(`git ${command} only lists here, and ${other} isn't allowed`))
       if (!current) rest = ["--list", ...given]
     }
+    const closed = command === "diff" && rest.map((a) => unreadable(dir, a)).find(Boolean)
+    if (closed) return Promise.reject(new Error(closed))
     return new Promise((done) =>
       execFile(
         "git",
@@ -77,7 +102,7 @@ export const git: Tool = {
           const text = err ? `exit ${exitCode}\n${out}${stderr ? `stderr:\n${stderr.slice(0, 4000)}` : ""}` : out
           done(result(input, text, { stdout: stdout.slice(0, limit), stderr: stderr.slice(0, 4000), exitCode, truncated: stdout.length > limit || stderr.length > 4000 }))
         },
-      ),
+      ).stdin?.end(), // --stdin would otherwise wait for input that never comes
     )
   },
 }

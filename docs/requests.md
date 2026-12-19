@@ -33,7 +33,7 @@ all tasks when one finishes or the wait expires. `wait` belongs to the request.
 | `dir` | Working folder. Defaults to the current directory. |
 | `effort` | Reasoning effort such as `low`, `medium` or `high` |
 | `schema` | A JSON Schema for the answer |
-| `timeout` | Positive number of seconds per turn. Defaults to the configured timeout or 900 seconds. |
+| `timeout` | Positive number of seconds per turn, at most 2000000. Defaults to the configured timeout or 900 seconds. |
 | `tools` | Optional list of tool names allowed in this task. `[]` allows none; omitted uses all otherwise permitted tools. Built-in Ask models only. |
 
 For example, `{"prompt":"Fix the typo","write":true,"tools":["read","edit"]}` allows reading and

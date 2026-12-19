@@ -21,7 +21,7 @@
 
 import { statSync } from "node:fs"
 import { resolve as absolute } from "node:path"
-import { checkConfig, readJSON, type Config, type Home } from "../base/home.ts"
+import { checkConfig, maxTimeout, readJSON, type Config, type Home } from "../base/home.ts"
 import { resolve as model } from "./models.ts"
 import type { Failure } from "../agent/loop.ts"
 import { active, alive, claim, create, latest, list, lock, now, open, reload, save, scoped, status, transcript, unlock, worker, type Change, type Session, type State } from "./store.ts"
@@ -208,6 +208,8 @@ async function carry(h: Home, r: unknown): Promise<Result[]> {
       let last = latest(s)
       let dead = running(s) && !alive(s)
       if (!dead && running(s)) throw new Invalid(`${s.id} is still running`, `{"collect": ["${s.id}"]} first`)
+      // A worker saves its result just before it lets go of the turn, so give it a moment.
+      for (const end = Date.now() + 5000; !dead && active(s) && Date.now() < end; ) await new Promise((ok) => setTimeout(ok, 20))
       const { continue: _, wait: __, ...rest } = req
       if (rest.prompt === undefined) {
         only(rest, [], "continue without a prompt")
@@ -308,12 +310,18 @@ const resumes = 10
 async function collect(sessions: Session[], wait: number): Promise<Result[]> {
   const deadline = Date.now() + wait * 1000
   for (;;) {
+    let done = 0
+    // Each look at a running turn's worker starts a process, so take one per turn and poll.
     sessions = sessions.map((s) => {
-      const found = lost(reload(s))
-      if (found && (latest(found).resumed ?? 0) < resumes) resume(found)
-      return found ? reload(found) : reload(s)
+      const fresh = reload(s)
+      const found = lost(fresh)
+      if (found && (latest(found).resumed ?? 0) < resumes) {
+        resume(found)
+        return reload(found)
+      }
+      if (found || !running(fresh)) done++
+      return fresh
     })
-    const done = sessions.filter((s) => !["running", "retrying"].includes(status(s).state)).length
     const fragile = sessions.some((s) => (latest(s).resumed ?? 0) > 0)
     if ((done > 0 && (!fragile || done === sessions.length)) || Date.now() >= deadline) return sessions.map(result)
     await new Promise((ok) => setTimeout(ok, 250))
@@ -333,7 +341,11 @@ function lost(s: Session): Session | undefined {
   return running(fresh) && !alive(fresh) ? fresh : undefined
 }
 
-/** Restarts the latest turn from where its transcript stops, unless another caller already is. */
+/**
+ * Restarts the latest turn from where its transcript stops, unless another caller already is.
+ * Only a turn that lost its worker counts as `resumed`, the sign of a host that stops background
+ * work; one that had ended was resumed because the caller asked.
+ */
 function resume(s: Session) {
   if (active(s) || !claim(s)) return
   const fresh = reload(s)
@@ -342,7 +354,9 @@ function resume(s: Session) {
   s = fresh
   lock(s)
   const t = latest(s)
-  Object.assign(t, { state: "running", generation: (t.generation ?? t.resumed ?? 0) + 1, resumed: (t.resumed ?? 0) + 1 })
+  t.generation = (t.generation ?? t.resumed ?? 0) + 1
+  if (running(s)) t.resumed = (t.resumed ?? 0) + 1
+  t.state = "running"
   delete t.error
   delete t.finished
   delete t.retry
@@ -403,7 +417,7 @@ function begin(h: Home, t: Task, dir: string, model: string): Session {
 }
 
 /**
- * Sends SIGTERM, waits up to ten seconds, then SIGKILL; records the turn as stopped. A worker
+ * Sends SIGTERM, waits up to five seconds, then SIGKILL; records the turn as stopped. A worker
  * still starting is waited for, so it can't begin running after the stop.
  */
 async function stop(s: Session): Promise<Session> {
@@ -490,6 +504,7 @@ function task(v: unknown, where: string): Task {
   if (t.schema !== undefined && (!t.schema || typeof t.schema !== "object" || Array.isArray(t.schema))) throw new Invalid(`${where}.schema must be a JSON Schema object`)
   const timeout = seconds(t.timeout, `${where}.timeout`)
   if (timeout === 0) throw new Invalid(`${where}.timeout must be more than 0 seconds`)
+  if (timeout !== undefined && timeout > maxTimeout) throw new Invalid(`${where}.timeout must be at most ${maxTimeout} seconds`)
   return { ...(t as Task), prompt: t.prompt.trim(), timeout }
 }
 

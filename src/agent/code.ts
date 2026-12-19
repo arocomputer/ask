@@ -45,7 +45,7 @@ function signature(schema: object): string {
     if (Object.keys(field).some((key) => !["type", "enum", "items", "description"].includes(key))) return undefined
     const simple = (type: unknown) => typeof type === "string" && ["integer", "number", "string", "boolean"].includes(type) ? type : undefined
     const type = Array.isArray(field.enum) ? field.enum.map((v) => JSON.stringify(v)).join(" | ")
-      : field.type === "array" && object(field.items) && Object.keys(field.items).length === 1 && simple(field.items.type) ? `${field.items.type}[]`
+      : field.type === "array" && object(field.items) && Object.keys(field.items).length === 1 && simple(field.items.type) ? `${simple(field.items.type)}[]`
       : simple(field.type)
     return type ? `${/^[A-Za-z_$][\w$]*$/.test(name) ? name : JSON.stringify(name)}${required.includes(name) ? "" : "?"}: ${type}` : undefined
   })
@@ -88,7 +88,7 @@ export function checked(tool: Tool, given: Args, as = named(tool.name)): Args | 
       : type === "boolean" ? typeof value === "boolean"
       : type === "array" ? Array.isArray(value)
       : type === "object" ? object(value) : true)))
-      return `${JSON.stringify(name)} must be ${type === "array" || type === "object" || type === "integer" ? "an" : "a"} ${type}; ${takes}`
+      return `${JSON.stringify(name)} must be ${type === "array" || type === "object" || type === "integer" ? "an" : "a"} ${String(type)}; ${takes}`
   }
   return args
 }
@@ -332,7 +332,7 @@ export async function runCode(text: string, tools: Tool[], ctx: Context, notice:
 function label(name: string, args: Args): string {
   const safe = (value: string) => value.replace(/[\x00-\x1f\x7f]/g, " ").slice(0, 240)
   if (["read", "list", "grep", "write", "edit"].includes(name) && typeof args.path === "string")
-    return `${name} ${safe(args.path)}${name === "read" && Number.isSafeInteger(args.line) ? `:${args.line}` : ""}`
+    return `${name} ${safe(args.path)}${name === "read" && Number.isSafeInteger(args.line) ? `:${String(args.line)}` : ""}`
   if (name === "git" && Array.isArray(args.args) && typeof args.args[0] === "string" && /^[a-z-]{1,20}$/.test(args.args[0])) return `git ${args.args[0]}`
   return safe(name)
 }

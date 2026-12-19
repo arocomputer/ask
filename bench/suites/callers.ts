@@ -201,7 +201,10 @@ function drive(name: string, model: string, arm: Arm, prompt: string, dir: strin
     child.stdout.setEncoding("utf8").on("data", (d: string) => {
       if (trace) appendFileSync(trace, d, { mode: 0o600 })
       buffer += d
-      for (let nl = buffer.indexOf("\n"); nl >= 0; nl = buffer.indexOf("\n")) take(buffer.slice(0, nl)), (buffer = buffer.slice(nl + 1))
+      for (let nl = buffer.indexOf("\n"); nl >= 0; nl = buffer.indexOf("\n")) {
+        take(buffer.slice(0, nl))
+        buffer = buffer.slice(nl + 1)
+      }
     })
     const timer = setTimeout(() => {
       t.error ??= `${cmd} timed out`
@@ -225,7 +228,7 @@ function usage(home: string) {
     names = readdirSync(join(home, "sessions"))
   } catch {}
   const sessions = names.map((n) => JSON.parse(readFileSync(join(home, "sessions", n, "session.json"), "utf8")))
-  const starts = sessions.map((s) => Date.parse(s.created)).sort()
+  const starts = sessions.map((s) => Date.parse(s.created)).sort((a, b) => a - b)
   return {
     sessions: sessions.length,
     ids: names,

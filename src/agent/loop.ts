@@ -39,7 +39,7 @@ export type RunOptions = {
   sandbox?: Sandbox
   /**
    * The models behind the turn, bound by the caller; every call they make has its tokens
-   * (and cost) added to the turn's.
+   * added to the turn's.
    */
   models?: Models
   /** How the search tool searches the web; without one, there is no search tool. */
@@ -120,6 +120,8 @@ export async function run(o: RunOptions): Promise<RunResult> {
   // The last step's calls and what they returned, to notice a model going round in a circle.
   let last = { calls: "", outputs: [] as string[], repeats: 0 }
   let compactions = 0
+  // Summarizing early is optional; once it fails, only an overflow is worth another attempt.
+  let early = true
   let measured = 0
   let measuredLength = 0
   const update = () => o.onUpdate?.(messages, usage)
@@ -130,6 +132,7 @@ export async function run(o: RunOptions): Promise<RunResult> {
       compacted = await compact(o, context, usage)
     } catch (err) {
       if (!optional || o.signal?.aborted) throw err
+      early = false
       return false
     }
     if (!compacted) return false
@@ -147,7 +150,7 @@ export async function run(o: RunOptions): Promise<RunResult> {
       const length = JSON.stringify(context).length
       const estimate = measured ? measured + Math.max(0, length - measuredLength) / 4 : (length + system.length + JSON.stringify(offered).length) / 4
       const reserve = o.contextLimit ? Math.min(o.contextLimit / 2, Math.max(o.contextLimit * 0.15, o.maxOutput ?? 0)) : 0
-      if (o.contextLimit && estimate >= o.contextLimit - reserve && compactions === 0 && await shorten(true)) compactions++
+      if (early && o.contextLimit && estimate >= o.contextLimit - reserve && compactions === 0 && await shorten(true)) compactions++
       res = await o.provider.complete({
         model: o.model,
         instructions: system,

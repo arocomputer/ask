@@ -5,8 +5,8 @@ import { homedir, tmpdir } from "node:os"
 import { delimiter, join, relative } from "node:path"
 import { describe, test } from "node:test"
 import { invocation } from "../../src/harnesses/claude.ts"
-import { toolchains } from "../../src/harnesses/codex.ts"
-import { before, tidy } from "../../src/harnesses/harness.ts"
+import codex, { toolchains } from "../../src/harnesses/codex.ts"
+import { before, execute, tidy } from "../../src/harnesses/harness.ts"
 
 const cli = join(import.meta.dirname, "..", "..", "src", "cli.ts")
 
@@ -104,6 +104,36 @@ function setup(mode = "ok", config: object = {}, extra: NodeJS.ProcessEnv = {}, 
 }
 
 const after = (args: string[], flag: string) => args[args.indexOf(flag) + 1]
+
+/** Codex's outcome when its JSON events are `events`. */
+function replay(events: object[]) {
+  const dir = mkdtempSync(join(tmpdir(), "ask-codex-"))
+  const command = join(dir, "codex")
+  writeFileSync(command, `#!/bin/sh\n[ "$1" = --version ] && { echo "codex-cli 9.9.9"; exit; }\ncat >/dev/null\ncat <<'END'\n${events.map((e) => JSON.stringify(e)).join("\n")}\nEND\n`, { mode: 0o755 })
+  return codex.run({ model: "default", dir, prompt: "go", write: false, messages: [], settings: { command }, onSession() {}, onUpdate() {} })
+}
+
+test("an error Codex recovers from doesn't discard its answer", async () => {
+  const r = await replay([
+    { type: "error", message: "Reconnecting... 1/5" },
+    { type: "item.completed", item: { id: "1", type: "agent_message", text: "42" } },
+    { type: "turn.completed", usage: {} },
+  ])
+  assert.equal(r.answer, "42")
+})
+
+test("a Codex failure that only mentions a login file isn't taken for being signed out", async () => {
+  const failed = (message: string) => replay([{ type: "turn.failed", error: { message } }]).then((r) => r.error?.message)
+  assert.equal(await failed("could not patch src/login.ts"), "could not patch src/login.ts")
+  assert.match((await failed("401 Unauthorized"))!, /^not signed in/)
+})
+
+test("stopping a harness ends one that ignores the request to stop", { timeout: 20_000 }, async () => {
+  const stop = new AbortController()
+  const dir = mkdtempSync(join(tmpdir(), "ask-stop-"))
+  const done = execute({ command: "/bin/sh", args: ["-c", "trap '' TERM; echo ready; while :; do sleep 1; done"], env: process.env, dir, input: "", signal: stop.signal, onLine: () => stop.abort() })
+  assert.equal((await done).code, null)
+})
 
 test("config disables confinement for both shipped harnesses and persists the turn choice", async () => {
   for (const model of ["claude/sonnet", "codex/gpt-5"]) {

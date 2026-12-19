@@ -194,6 +194,16 @@ describe("sandbox", { skip: !can.ok && `this machine can't sandbox: ${!can.ok &&
     await assert.rejects(open(dir), /hardlink aliases/)
   })
 
+  test("a repository cloned from a local folder, whose objects are hard links, is accepted", async () => {
+    const from = repo()
+    execFileSync("git", ["-C", from, "-c", "user.name=t", "-c", "user.email=t@localhost", "commit", "-q", "--allow-empty", "-m", "x"])
+    const to = join(mkdtempSync(join(tmpdir(), "ask-clone-")), "clone")
+    execFileSync("git", ["clone", "-q", from, to])
+    const linked = (path: string): boolean => lstatSync(path).isDirectory() ? readdirSync(path).some((name) => linked(join(path, name))) : lstatSync(path).nlink > 1
+    assert.ok(linked(join(to, ".git", "objects")), "the clone shares objects, or this shows nothing")
+    await (await open(to)).close()
+  })
+
   test("included Git configuration in the workspace is read-only", async () => {
     const dir = repo()
     writeFileSync(join(dir, "..included.conf"), "[core]\n\tfilemode = true\n")
