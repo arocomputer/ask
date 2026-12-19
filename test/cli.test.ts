@@ -265,6 +265,18 @@ describe("cli", { concurrency: 4 }, () => {
     assert.deepEqual(fake.requests[1].messages.slice(1).map((m: any) => m.content), ["First question", "First answer.", "Second question"])
   })
 
+  test("continue waits for a finished turn's worker to let go", async () => {
+    const { ask, home } = await setup([{ text: "First answer." }, { text: "Second answer." }])
+    const first = await ask({ start: [{ prompt: "First question" }], wait: 30 })
+    const sessions = join(home, "sessions")
+    const folder = join(sessions, readdirSync(sessions).find((name) => name.includes(first.tasks[0].id))!)
+    // Stands in for a worker that has saved its answer but not yet released the session.
+    const worker = spawn(process.execPath, ["-e", "setTimeout(() => {}, 1500)", "__worker", folder], { stdio: "ignore" })
+    writeFileSync(join(folder, "lock"), JSON.stringify({ pid: worker.pid }))
+    const second = await ask({ continue: first.tasks[0].id, prompt: "Second question", wait: 30 })
+    assert.equal(second.tasks?.[0].answer, "Second answer.", JSON.stringify(second.error))
+  })
+
   test("a write task lists the files it changed", async () => {
     const { ask, project } = await setup([{ calls: [{ name: "write", args: { path: "new.txt", content: "hi" } }] }, { text: "Done." }])
     execFileSync("git", ["init", "-q"], { cwd: project })
