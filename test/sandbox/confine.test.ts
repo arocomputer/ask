@@ -126,6 +126,16 @@ describe("sandbox", { skip: !can.ok && `this machine can't sandbox: ${!can.ok &&
     }
   })
 
+  test("a command can't use the host's shared memory or kernel keyrings", { skip: process.platform !== "linux" }, async () => {
+    const sb = await open(repo())
+    try {
+      const run = (script: string) => { const c = sb.command(script); return execFileSync(c.file, c.args, { env: c.env, encoding: "utf8" }).trim() }
+      assert.notEqual(run("readlink /proc/self/ns/ipc"), readlinkSync("/proc/self/ns/ipc"))
+      const keyctl = process.arch === "arm64" ? 219 : 250
+      assert.equal(run(`perl -e '$! = 0; syscall(${keyctl}, 0, -3, 0); print $! + 0'`), "1")
+    } finally { await sb.close() }
+  })
+
   test("git hooks and config are protected during execution", async () => {
     const dir = repo()
     const config = readFileSync(join(dir, ".git", "config"), "utf8")

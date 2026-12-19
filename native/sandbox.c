@@ -10,6 +10,7 @@
 //         Unix sockets altogether, socket pairs aside);
 //       - not signal, or reach the abstract sockets of, processes outside (ABI 6);
 //       - not use io_uring or VM sockets, which would get around the rules above;
+//       - not use the kernel's keyrings, which hold the login session's secrets;
 //       - never gain privileges (no_new_privs: setuid programs don't elevate).
 //
 // --compute denies all sockets other than socket pairs used internally by the runtime.
@@ -115,7 +116,7 @@ static void allow_path(int ruleset, const char *path, uint64_t rights) {
 // Denies when the loaded value equals k, otherwise falls through.
 #define DENY_IF(k) BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, (k), 0, 1), DENY
 
-/** Refuses io_uring and internet/VM sockets; Unix sockets need Landlock resolution support. */
+/** Refuses io_uring, keyrings and internet/VM sockets; Unix sockets need Landlock resolution support. */
 static void seccomp(int block_unix, int compute) {
   struct sock_filter f[64];
   int n = 0;
@@ -131,6 +132,9 @@ static void seccomp(int block_unix, int compute) {
       DENY_IF(__NR_io_uring_setup),
       DENY_IF(__NR_io_uring_enter),
       DENY_IF(__NR_io_uring_register),
+      DENY_IF(__NR_add_key),
+      DENY_IF(__NR_request_key),
+      DENY_IF(__NR_keyctl),
   };
   memcpy(f, head, sizeof head);
   n = sizeof head / sizeof head[0];

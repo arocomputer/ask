@@ -32,6 +32,10 @@ Shared model clients
 
 ### Improved
 
+- Ask no longer reads sessions or settings from the Go version. `ask legacy` is gone, and `max_cost`, `worktree`,
+  `worktrees` and `branches` in `config.json` are ignored instead of stopping tasks. Old files in `~/.ask/agent` are left alone.
+- `read`, `list` and `grep` share one confined process per turn, so after the first each takes under a millisecond
+  instead of about 85. Edits no longer search `node_modules` first, which more than halves their time in a large project.
 - Code Mode is forgiving of how models write JavaScript. Every tool result reads as text and
   also carries fields like `matches`, `content`, `stdout` and `exitCode`; a `list` result is
   the array of its paths; `console.log`, `print` and `text` output is returned; a script that
@@ -64,6 +68,7 @@ Shared model clients
 
 ### Fixed
 
+- On Linux, confined commands can no longer read other programs' shared memory or your login session's kernel keyring.
 - Ask stops before running tools on broken streams or duplicate call IDs. It reports refusals and pauses separately and flags incomplete token counts in `ask show`.
 - Stopping a Claude Code or Codex task now ends it even when it ignores the request to stop.
 - `read` and `grep` open installed packages whose files are hard links, as Bun, pnpm and uv make them.

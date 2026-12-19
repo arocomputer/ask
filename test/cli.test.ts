@@ -47,35 +47,6 @@ describe("cli", { concurrency: 4 }, () => {
     writeFileSync(join(home, "cache", "models.json"), JSON.stringify({ fake: { id: "fake", name: "Fake", env: [], models: {} } }))
     assert.match((await run(["models", "fake"])).stderr, /No supported models found for the requested providers/)
   })
-  test("legacy records and transcripts are readable without conversion or cleanup", async () => {
-    const { home, run } = await setup([])
-    const folder = join(home, "agent", "sessions", "20260101-abc123")
-    mkdirSync(folder, { recursive: true })
-    const record = JSON.stringify({ id: "abc123", dir: "/old/worktree", turns: [{ prompt: "Old task", state: "succeeded", started: "2026-01-01", answer: "Original" }] })
-    const transcript = '[{"native":"original-format"}]\n'
-    writeFileSync(join(folder, "session.json"), record)
-    writeFileSync(join(folder, "transcript.json"), transcript)
-    assert.match((await run(["legacy"])).stdout, /abc123.*Old task/)
-    assert.equal((await run(["legacy", "abc123"])).stdout, record)
-    assert.equal((await run(["legacy", "abc123", "--transcript"])).stdout, transcript)
-    assert.notEqual((await run(["legacy", "../../auth"])).code, 0)
-    const clean = await run(["clean", "--yes", "--superseded"])
-    assert.notEqual(clean.code, 0)
-    assert.match(clean.stderr, /no files were deleted/)
-    assert.equal(readFileSync(join(folder, "session.json"), "utf8"), record)
-    assert.equal(readFileSync(join(folder, "transcript.json"), "utf8"), transcript)
-  })
-
-  test("legacy isolation or spending settings cannot be silently ignored", async () => {
-    const { home, ask } = await setup([])
-    for (const [key, value] of Object.entries({ worktree: true, max_cost: 2, worktrees: "/custom/{name}", branches: "agent/{name}" })) {
-      writeFileSync(join(home, "config.json"), JSON.stringify({ model: "fake/m", [key]: value }))
-      const result = await ask({ start: [{ prompt: "Task" }] })
-      assert.match(result.error.message, /legacy config settings need migration/)
-      assert.equal(existsSync(join(home, "sessions")), false)
-    }
-  })
-
   test("sandbox preparation failures finish the turn and release its worker lock", async () => {
     const { home, project, ask } = await setup([])
     const metadata = join(project, "metadata")

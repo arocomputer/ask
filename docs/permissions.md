@@ -89,7 +89,9 @@ run in confined child processes by default. These restrictions apply to commands
   in files inside the task folder can still be accessible.**
 - Commands have no network access. Ask handles `fetch` and `search` separately.
 - Commands can’t signal or inspect other programs or gain privileges with `sudo`.
-- Git metadata stays read-only, including linked worktrees and nested repositories.
+- On Linux, commands can’t reach other programs’ shared memory or the kernel’s keyrings.
+- Git metadata stays read-only, including linked worktrees and nested repositories,
+  except any inside `node_modules`.
   Ask refuses symlinked `.git` entries and hardlinked metadata files, except the
   objects a local clone shares. Cleanup
   leaves concurrent Git changes alone.

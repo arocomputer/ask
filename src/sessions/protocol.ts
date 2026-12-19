@@ -83,8 +83,6 @@ RESPONSE
   error      {"message", "hint"}, when it failed; hint says what to do next
   changes    Files a write task changed: [{"path", "change"}]
   commits    How many commits it made, when it made any
-  reverted   Legacy turns only: Git hooks or config restored by an older ask version.
-             New built-in turns protect Git metadata during execution instead.
   worktree   {"path", "branch"} of a worktree task's checkout
   retrying   Why the provider is being retried, while it is
   activity   Its latest step, while it runs
@@ -120,8 +118,6 @@ export type Result = {
   changesError?: string
   /** Commits a write task made on top of where it started. */
   commits?: number
-  /** Legacy cleanup report, retained for reading older turns. */
-  reverted?: string[]
   /** The checkout and branch a worktree task works on. */
   worktree?: { path: string; branch: string }
   /** Why the provider is being retried, while it is. */
@@ -289,7 +285,6 @@ function result(s: Session): Result {
   if (t.changes?.length) r.changes = t.changes
   if (t.changesError) r.changesError = t.changesError
   if (t.commits) r.commits = t.commits
-  if (t.reverted?.length) r.reverted = t.reverted
   if (s.worktree) r.worktree = s.worktree
   if (t.retry) r.retrying = t.retry
   if (t.resumed) r.resumed = t.resumed

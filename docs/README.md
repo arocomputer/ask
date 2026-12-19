@@ -16,7 +16,6 @@ have a project open, [install Ask](install.md) and [run your first request](firs
 - [JSON requests](requests.md) for agents and applications
 - [Settings](settings.md) for providers, credentials, defaults and the sandbox
 - [Extensions](extensions.md) for adding a tool or a coding agent
-- [Upgrading from Go](migration.md) for older sessions, worktrees and settings
 
 For the exact interface in your installed version, run `ask -h`, `ask COMMAND -h`,
 `ask -h requests` or `ask -h environment`.

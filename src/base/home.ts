@@ -32,12 +32,10 @@ export type Config = { model?: string; models?: string[]; timeout?: number; sand
 /** The longest turn, in seconds: a timer past about 24 days ends at once instead. */
 export const maxTimeout = 2_000_000
 
-/** Refuse legacy safety settings that the new task protocol cannot silently honor. */
+/** Refuse settings a task can't run under. */
 export function checkConfig(h: Home): void {
   const config = readJSON<Record<string, unknown>>(h.config, {})
   if (!config || typeof config !== "object" || Array.isArray(config)) throw new Error("config.json must be an object")
-  const retired = ["max_cost", "worktree", "worktrees", "branches"].filter((key) => key in config)
-  if (retired.length) throw new Error(`legacy config settings need migration: ${retired.join(", ")}; back up config.json and remove these fields before starting tasks. See docs/migration.md; existing work is retained.`)
   if (config.sandbox !== undefined && typeof config.sandbox !== "boolean") throw new Error("config.json sandbox must be true or false")
   if (config.timeout !== undefined && (typeof config.timeout !== "number" || !Number.isFinite(config.timeout) || config.timeout <= 0 || config.timeout > maxTimeout)) throw new Error(`config.json timeout must be seconds above 0 and at most ${maxTimeout}`)
 }

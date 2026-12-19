@@ -15,7 +15,7 @@ which `test/rules.test.ts` checks. `test/` mirrors `src/`, one file per area.
 | `agent/` | ask's own loop: `loop`, `code` (Code Mode catalog and broker), `tools`, `fetch`, `search` (ask's own web search: DuckDuckGo, its lite page, Mwmbl, Wikipedia), `system` (the prompt), `steps` (a turn's steps in a few words) |
 | `harnesses/` | Other agents: `harness` (the contract, running a CLI, history handoff, loading extensions), `claude`, `codex`, `extensions` (what is on, the calling conversation), `skill` |
 | `sessions/` | A request's life: `protocol` (the agent interface), `store` (session folders, turns, the lock), `worker` (running a turn, detached), `models` (which model and key a task uses) |
-| `commands/` | What people run: `settings`, `doctor`, `models`, `sessions`, `show`, `legacy`, `tools`, `install`, `remove`, and `command`, their shared shape |
+| `commands/` | What people run: `settings`, `doctor`, `models`, `sessions`, `show`, `tools`, `install`, `remove`, and `command`, their shared shape |
 | `cli.ts`, `index.ts` | The entry points: the command, and the library |
 
 `native/sandbox.c` is the one file that isn't TypeScript: the Linux sandbox helper, built into

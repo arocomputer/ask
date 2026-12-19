@@ -48,10 +48,6 @@ async function runHarness(h: Home, s: Session, name: string, common: Omit<Parame
   const usage = { input: 0, output: 0, cached: 0 }
   if (!x) return { error: { message: `no harness called ${name}`, hint: `run ask install ${name}` }, messages: common.messages, usage, steps: 0 }
   const n = s.turns.length
-  // Sessions from before harnesses kept their Claude session as `claude`, and never left it.
-  const legacy = s as Session & { claude?: string }
-  if (legacy.claude && !s.harness) s.harness = { name: "claude", session: legacy.claude, turn: resuming ? n : n - 1 }
-  delete legacy.claude
   const own = s.harness?.name === name && s.harness.turn === (resuming ? n : n - 1) ? s.harness.session : undefined
   let { messages, prompt } = common
   let earlier: string | undefined

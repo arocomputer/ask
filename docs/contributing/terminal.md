@@ -46,7 +46,7 @@ node test/fixtures/terminal.ts 32 plain
 ```
 
 These call the actual command/prompt renderers using a disposable home and synthetic records.
-They cover help, models, tools, sessions/results, legacy empty state, command errors, picker focus,
+They cover help, models, tools, sessions/results, command errors, picker focus,
 multiselect, empty filtering, callback/secret entry and doctor success/failure. No account or model
 is contacted. Review in both light and dark terminal themes. `test/base/term.test.ts` protects
 narrow layouts, monochrome emphasis, focus versus selection, secret masking and piped output;

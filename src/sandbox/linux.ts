@@ -68,7 +68,7 @@ export function mounts(): boolean {
 }
 
 /** Namespace/root setup shared by discovery and every tool launch. */
-const mountArgs = ["--die-with-parent", "--new-session", "--unshare-user", "--unshare-pid", "--unshare-net", "--ro-bind", "/", "/"]
+const mountArgs = ["--die-with-parent", "--new-session", "--unshare-user", "--unshare-pid", "--unshare-ipc", "--unshare-net", "--ro-bind", "/", "/"]
 
 /** The kernel's Landlock ABI version, as ask.sandbox reports it; 0 without Landlock or the helper. */
 export function abi(): number {
