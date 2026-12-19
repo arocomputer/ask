@@ -106,11 +106,7 @@ export async function access(h: Home, renew = false): Promise<string> {
       next = await plan.refresh(now, testOrigin())
     } catch (err) {
       const code = (err as { code?: string }).code ?? ""
-      if (
-        /invalid_grant|invalid_refresh_token|token_expired|refresh_token_(expired|invalidated|reused)/.test(
-          code,
-        )
-      ) {
+      if (/invalid_grant|invalid_refresh_token|token_expired|refresh_token_(expired|invalidated|reused)/.test(code)) {
         save(h, { ...now, access_token: undefined, refresh_token: undefined, expires_at: undefined })
         throw new Error("the ChatGPT sign-in has ended; run ask settings to sign in again", { cause: err })
       }
@@ -132,7 +128,7 @@ export async function signOut(h: Home): Promise<boolean> {
   return revoked
 }
 
-export type PlanModel = { slug: string; name: string }
+type PlanModel = { slug: string; name: string }
 
 /** The account's models, from the cache when it is under a day old, else fetched and cached. */
 export async function models(h: Home, refresh = false): Promise<PlanModel[]> {

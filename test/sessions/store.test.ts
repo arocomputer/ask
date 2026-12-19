@@ -8,7 +8,12 @@ import { alive, claim, create, latest, lock, save, worker } from "../../src/sess
 
 describe("sessions", () => {
   test("each restart of a turn can be claimed by one caller only", () => {
-    const s = create(home(mkdtempSync(join(tmpdir(), "ask-sessions-"))), tmpdir(), { prompt: "x", model: "p/m", write: false, timeout: 60 })
+    const s = create(home(mkdtempSync(join(tmpdir(), "ask-sessions-"))), tmpdir(), {
+      prompt: "x",
+      model: "p/m",
+      write: false,
+      timeout: 60,
+    })
     assert.deepEqual([claim(s), claim(s)], [true, false])
     utimesSync(join(s.folder, "resume-1-1"), new Date(0), new Date(0))
     assert.equal(alive(s), true)
@@ -19,7 +24,12 @@ describe("sessions", () => {
   })
 
   test("the worker recognizes its own lock without an external process listing", () => {
-    const s = create(home(mkdtempSync(join(tmpdir(), "ask-sessions-"))), tmpdir(), { prompt: "x", model: "p/m", write: false, timeout: 60 })
+    const s = create(home(mkdtempSync(join(tmpdir(), "ask-sessions-"))), tmpdir(), {
+      prompt: "x",
+      model: "p/m",
+      write: false,
+      timeout: 60,
+    })
     lock(s, process.pid)
     const path = process.env.PATH
     try {

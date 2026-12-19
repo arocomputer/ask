@@ -4,7 +4,17 @@
 // and use system bubblewrap when no bundle has been built.
 
 import { spawnSync } from "node:child_process"
-import { accessSync, constants, existsSync, mkdirSync, mkdtempSync, realpathSync, renameSync, rmSync, statSync } from "node:fs"
+import {
+  accessSync,
+  constants,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  realpathSync,
+  renameSync,
+  rmSync,
+  statSync,
+} from "node:fs"
 import { delimiter, dirname, join, resolve } from "node:path"
 import { fileURLToPath } from "node:url"
 import type { Policy } from "./policy.ts"
@@ -29,8 +39,12 @@ let found: string | undefined | null = null
  */
 export function helper(): string | undefined {
   if (found !== null) return found
-  const shipped = [process.env.ASK_SANDBOX_HELPER, join(dirname(process.execPath), "ask.sandbox"), built].filter((p): p is string => !!p)
-  found = shipped.find((p) => runnable(p) && (p !== built || !existsSync(source) || statSync(p).mtimeMs >= statSync(source).mtimeMs))
+  const shipped = [process.env.ASK_SANDBOX_HELPER, join(dirname(process.execPath), "ask.sandbox"), built].filter(
+    (p): p is string => !!p,
+  )
+  found = shipped.find(
+    (p) => runnable(p) && (p !== built || !existsSync(source) || statSync(p).mtimeMs >= statSync(source).mtimeMs),
+  )
   if (!found && existsSync(source)) {
     mkdirSync(dirname(built), { recursive: true })
     // Parallel workers must never execute a partially linked helper.
@@ -54,13 +68,22 @@ let bubblewrap: string | undefined
 
 /** Prefer the bundled helper; host policy may require a system copy. Probe the exact policy. */
 export function mounts(): boolean {
-  const candidates = [join(dirname(process.execPath), "ask.bwrap"), fileURLToPath(new URL(`../../native/build/ask.bwrap-${process.arch}`, import.meta.url)),
-    ...(process.env.PATH ?? "").split(delimiter).map((dir) => resolve(dir, "bwrap"))]
+  const candidates = [
+    join(dirname(process.execPath), "ask.bwrap"),
+    fileURLToPath(new URL(`../../native/build/ask.bwrap-${process.arch}`, import.meta.url)),
+    ...(process.env.PATH ?? "").split(delimiter).map((dir) => resolve(dir, "bwrap")),
+  ]
   bubblewrap = undefined
   for (const path of new Set(candidates)) {
     if (!runnable(path)) continue
     const candidate = realpathSync(path)
-    if (spawnSync(candidate, [...mountArgs, "--proc", "/proc", "--dev", "/dev", "--", "/bin/true"], { timeout: 5000, stdio: "ignore" }).status !== 0) continue
+    if (
+      spawnSync(candidate, [...mountArgs, "--proc", "/proc", "--dev", "/dev", "--", "/bin/true"], {
+        timeout: 5000,
+        stdio: "ignore",
+      }).status !== 0
+    )
+      continue
     bubblewrap = candidate
     return true
   }
@@ -68,7 +91,17 @@ export function mounts(): boolean {
 }
 
 /** Namespace/root setup shared by discovery and every tool launch. */
-const mountArgs = ["--die-with-parent", "--new-session", "--unshare-user", "--unshare-pid", "--unshare-ipc", "--unshare-net", "--ro-bind", "/", "/"]
+const mountArgs = [
+  "--die-with-parent",
+  "--new-session",
+  "--unshare-user",
+  "--unshare-pid",
+  "--unshare-ipc",
+  "--unshare-net",
+  "--ro-bind",
+  "/",
+  "/",
+]
 
 /** The kernel's Landlock ABI version, as ask.sandbox reports it; 0 without Landlock or the helper. */
 export function abi(): number {

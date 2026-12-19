@@ -13,9 +13,7 @@ type ModelEntry = Catalog[string]["models"][string]
  * get HTTP 403 even with a key (opencode.ai/v2/docs/console/harnesses).
  */
 function freeOnlyInOpenCode(provider: string, m: ModelEntry): boolean {
-  return (
-    (provider === "opencode" || provider === "opencode-go") && m.cost?.input === 0 && m.cost?.output === 0
-  )
+  return (provider === "opencode" || provider === "opencode-go") && m.cost?.input === 0 && m.cost?.output === 0
 }
 
 /** Marks catalog entries handled by a local coding agent. */
@@ -48,7 +46,9 @@ export async function load(
   } catch (err) {
     const cached = await read(path)
     if (cached) return cached
-    throw new Error(`cannot load the model catalog from ${opts.url ?? source}: ${(err as Error).message}`, { cause: err })
+    throw new Error(`cannot load the model catalog from ${opts.url ?? source}: ${(err as Error).message}`, {
+      cause: err,
+    })
   }
 }
 
@@ -93,14 +93,12 @@ export function find(catalog: Catalog, name: string): Model {
   if (!m) throw new Error(`${pid} has no model ${mid}; ask models ${pid} lists its models`)
   if (m.tool_call === false) throw new Error(`${name} can't call tools, so it can't work as a subagent`)
   if (freeOnlyInOpenCode(pid, m))
-    throw new Error(
-      `${name} is free only inside OpenCode, and answers 403 to other tools; choose a paid or Go model`,
-    )
+    throw new Error(`${name} is free only inside OpenCode, and answers 403 to other tools; choose a paid or Go model`)
   return resolve(catalog, name)
 }
 
 /** A provider ask can talk to, with how many of its models can work as subagents. */
-export type ProviderInfo = { id: string; name: string; models: number; env: string[] }
+type ProviderInfo = { id: string; name: string; models: number; env: string[] }
 
 /** Preserve account and harness ordering, then sort other providers by model name. */
 export function usable(catalog: Catalog, provider: string): Model[] {

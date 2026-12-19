@@ -8,6 +8,12 @@ describe("input", () => {
   })
 
   test("mouse reports, paste markers and Alt-keys are never read as the Esc key", () => {
-    assert.deepEqual(split("\x1b[<0;10;5M\x1b[200~a\x1b[201~\x1bx"), ["\x1b[<0;10;5M", "\x1b[200~", "a", "\x1b[201~", "\x1bx"])
+    assert.deepEqual(split("\x1b[<0;10;5M\x1b[200~a\x1b[201~\x1bx"), [
+      "\x1b[<0;10;5M",
+      "\x1b[200~",
+      "a",
+      "\x1b[201~",
+      "\x1bx",
+    ])
   })
 })

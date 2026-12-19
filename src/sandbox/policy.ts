@@ -1,5 +1,5 @@
 // What a sandboxed command may touch, the same policy on every platform (the reasoning is in
-// docs/contributing/sandbox.md): read the system, the toolchains on PATH, the task's folder and
+// docs/sandbox.md): read the system, the toolchains on PATH, the task's folder and
 // its repository's shared .git; write only the task's folder and private scratch, with
 // Git metadata protected at execution time. Also the environment commands run in.
 
@@ -59,25 +59,71 @@ export function toolchains(path = process.env.PATH ?? "", also = managers): stri
 
 /** The repository's shared .git folder, when it lies outside `dir` (a worktree, or a subfolder of the repository). */
 export function gitDir(dir: string): string | undefined {
-  const out = spawnSync("git", ["rev-parse", "--path-format=absolute", "--git-common-dir"], { cwd: dir, encoding: "utf8", env: { ...process.env, GIT_OPTIONAL_LOCKS: "0" } })
+  const out = spawnSync("git", ["rev-parse", "--path-format=absolute", "--git-common-dir"], {
+    cwd: dir,
+    encoding: "utf8",
+    env: { ...process.env, GIT_OPTIONAL_LOCKS: "0" },
+  })
   const common = out.status === 0 ? out.stdout.trim() : ""
   return common && !within(common, dir) ? common : undefined
 }
 
 /** The system folders every command needs to read, on this platform. */
 function system(): string[] {
-  if (process.platform === "darwin") return ["/usr", "/bin", "/sbin", "/System", "/Library/Developer", "/Library/Frameworks", "/dev", "/private/etc", "/private/var/select", "/private/var/db/xcode_select_link"]
-  return ["/usr", "/bin", "/sbin", "/lib", "/lib32", "/lib64", "/libx32", "/etc", "/opt", "/proc", "/sys", "/dev", "/run/systemd/resolve", "/nix/store", "/snap"]
+  if (process.platform === "darwin")
+    return [
+      "/usr",
+      "/bin",
+      "/sbin",
+      "/System",
+      "/Library/Developer",
+      "/Library/Frameworks",
+      "/dev",
+      "/private/etc",
+      "/private/var/select",
+      "/private/var/db/xcode_select_link",
+    ]
+  return [
+    "/usr",
+    "/bin",
+    "/sbin",
+    "/lib",
+    "/lib32",
+    "/lib64",
+    "/libx32",
+    "/etc",
+    "/opt",
+    "/proc",
+    "/sys",
+    "/dev",
+    "/run/systemd/resolve",
+    "/nix/store",
+    "/snap",
+  ]
 }
 
 /** Runtime loader files only; no project, home, command PATH, or Git grants. */
 export function computation(tmp: string, executable: string): Policy {
   const runtime = realpathSync(executable)
   const installation = dirname(dirname(runtime))
-  const libs = process.platform === "darwin"
-    ? ["/System/Library", "/usr/lib", "/dev/null", "/dev/urandom", ...brewLibs(dirname(dirname(installation)))]
-    : ["/usr/lib", "/lib", "/lib64", "/lib32", "/libx32", "/etc/ld.so.cache", "/etc/localtime", "/usr/share/zoneinfo",
-      "/dev/null", "/dev/urandom", "/proc/self", "/sys/devices/system/cpu", ...mappedLibraries()]
+  const libs =
+    process.platform === "darwin"
+      ? ["/System/Library", "/usr/lib", "/dev/null", "/dev/urandom", ...brewLibs(dirname(dirname(installation)))]
+      : [
+          "/usr/lib",
+          "/lib",
+          "/lib64",
+          "/lib32",
+          "/libx32",
+          "/etc/ld.so.cache",
+          "/etc/localtime",
+          "/usr/share/zoneinfo",
+          "/dev/null",
+          "/dev/urandom",
+          "/proc/self",
+          "/sys/devices/system/cpu",
+          ...mappedLibraries(),
+        ]
   return { dir: tmp, tmp, read: [tmp, runtime, ...libs], write: [], protected: [], compute: true }
 }
 
@@ -85,12 +131,18 @@ export function computation(tmp: string, executable: string): Policy {
 function mappedLibraries(): string[] {
   try {
     const maps = readFileSync("/proc/self/maps", "utf8")
-    return [...new Set(maps.split("\n").flatMap((line) => {
-      const at = line.indexOf(" /")
-      const file = at < 0 ? "" : line.slice(at + 1)
-      return /\.so(?:\.[^\s/]+)?$/.test(file) ? [file] : []
-    }))]
-  } catch { return [] }
+    return [
+      ...new Set(
+        maps.split("\n").flatMap((line) => {
+          const at = line.indexOf(" /")
+          const file = at < 0 ? "" : line.slice(at + 1)
+          return /\.so(?:\.[^\s/]+)?$/.test(file) ? [file] : []
+        }),
+      ),
+    ]
+  } catch {
+    return []
+  }
 }
 
 /** macOS Homebrew runtimes load libraries through sibling Cellar installations. */
@@ -99,8 +151,17 @@ function brewLibs(cellar: string): string[] {
   if (basename(cellar) !== "Cellar" || !existsSync(cellar)) return []
   const saved = brewReads.get(cellar)
   if (saved) return saved
-  const dirs = (dir: string) => readdirSync(dir, { withFileTypes: true }).filter((e) => e.isDirectory()).map((e) => join(dir, e.name))
-  const libs = [join(dirname(cellar), "lib"), ...dirs(cellar).flatMap(dirs).map((d) => join(d, "lib")).filter(existsSync)]
+  const dirs = (dir: string) =>
+    readdirSync(dir, { withFileTypes: true })
+      .filter((e) => e.isDirectory())
+      .map((e) => join(dir, e.name))
+  const libs = [
+    join(dirname(cellar), "lib"),
+    ...dirs(cellar)
+      .flatMap(dirs)
+      .map((d) => join(d, "lib"))
+      .filter(existsSync),
+  ]
   brewReads.set(cellar, libs)
   return libs
 }
@@ -108,7 +169,9 @@ function brewLibs(cellar: string): string[] {
 /** Git includes inside the writable tree are metadata too, even if currently conditional. */
 function configuration(repo: string, root: string): string[] {
   const result = spawnSync("git", ["config", "--includes", "--null", "--show-origin", "--list"], {
-    cwd: repo, encoding: "utf8", maxBuffer: 4 * 1024 * 1024,
+    cwd: repo,
+    encoding: "utf8",
+    maxBuffer: 4 * 1024 * 1024,
     env: { PATH: process.env.PATH, HOME: home, GIT_CONFIG_NOSYSTEM: "1", GIT_CONFIG_GLOBAL: "/dev/null" },
   })
   if (result.status !== 0) throw new Error(`cannot inspect Git configuration in ${repo}`)
@@ -153,8 +216,7 @@ export function policy(dir: string, tmp: string, write = true): Policy {
         protectedPaths.push(...configuration(path, dir))
         const common = gitDir(path)
         if (common) protectedPaths.push(realpathSync(common))
-      }
-      else if (entry.isDirectory() && entry.name !== "node_modules") walk(child)
+      } else if (entry.isDirectory() && entry.name !== "node_modules") walk(child)
     }
   }
   if (write) {
@@ -184,7 +246,8 @@ const inherited = /^(PATH|LANG|LANGUAGE|LC_[A-Z_]+|TERM|COLORTERM|NO_COLOR|FORCE
 
 /** The user's git name and email, read outside the sandbox, since the home folder is hidden inside. */
 function identity(dir: string): NodeJS.ProcessEnv {
-  const get = (key: string) => spawnSync("git", ["config", "--get", key], { cwd: dir, encoding: "utf8" }).stdout?.trim() || undefined
+  const get = (key: string) =>
+    spawnSync("git", ["config", "--get", key], { cwd: dir, encoding: "utf8" }).stdout?.trim() || undefined
   const name = get("user.name")
   const email = get("user.email")
   const env: NodeJS.ProcessEnv = {}
@@ -204,6 +267,12 @@ export function environment(p: Policy): NodeJS.ProcessEnv {
   // rustup finds its toolchains through HOME unless told where they are; cargo's own folder
   // stays in the temp HOME, where it can download into.
   if (!env.RUSTUP_HOME && existsSync(join(home, ".rustup"))) env.RUSTUP_HOME = join(home, ".rustup")
-  Object.assign(env, identity(p.dir), { HOME: join(p.tmp, "home"), TMPDIR: p.tmp, TMP: p.tmp, TEMP: p.tmp, GIT_CONFIG_GLOBAL: "/dev/null" })
+  Object.assign(env, identity(p.dir), {
+    HOME: join(p.tmp, "home"),
+    TMPDIR: p.tmp,
+    TMP: p.tmp,
+    TEMP: p.tmp,
+    GIT_CONFIG_GLOBAL: "/dev/null",
+  })
   return env
 }

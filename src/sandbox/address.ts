@@ -6,9 +6,20 @@ import { isIP } from "node:net"
 
 /** IPv4 ranges that aren't the public internet. */
 const private4: [string, number][] = [
-  ["0.0.0.0", 8], ["10.0.0.0", 8], ["100.64.0.0", 10], ["127.0.0.0", 8], ["169.254.0.0", 16], ["172.16.0.0", 12],
-  ["192.0.0.0", 24], ["192.0.2.0", 24], ["192.168.0.0", 16], ["198.18.0.0", 15], ["198.51.100.0", 24], ["203.0.113.0", 24],
-  ["224.0.0.0", 4], ["240.0.0.0", 4],
+  ["0.0.0.0", 8],
+  ["10.0.0.0", 8],
+  ["100.64.0.0", 10],
+  ["127.0.0.0", 8],
+  ["169.254.0.0", 16],
+  ["172.16.0.0", 12],
+  ["192.0.0.0", 24],
+  ["192.0.2.0", 24],
+  ["192.168.0.0", 16],
+  ["198.18.0.0", 15],
+  ["198.51.100.0", 24],
+  ["203.0.113.0", 24],
+  ["224.0.0.0", 4],
+  ["240.0.0.0", 4],
 ]
 
 function v4(address: string): number {
@@ -60,6 +71,7 @@ export async function reach(host: string): Promise<{ address: string } | { refus
   } catch {
     return { refused: `can't resolve ${host}` }
   }
-  if (!addresses.length || addresses.some(blocked)) return { refused: `${host} is a private address; ask reaches only the public internet` }
+  if (!addresses.length || addresses.some(blocked))
+    return { refused: `${host} is a private address; ask reaches only the public internet` }
   return { address: addresses[0] }
 }

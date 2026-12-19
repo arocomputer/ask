@@ -1,5 +1,5 @@
-// What a tool runs with, and the models behind the turn. `small` is an explicitly configured
-// helper or the turn's own model; `large` is the turn's own. Their usage belongs to the turn.
+// What a tool runs with, and the model it may ask: an explicitly configured helper or the
+// turn's own. What it uses belongs to the turn.
 
 import type { Sandbox } from "../sandbox/confine.ts"
 import type { Usage } from "../providers/client.ts"
@@ -21,10 +21,15 @@ export type Context = {
 }
 
 /** One completion over one text. */
-export type Ask = (instructions: string, prompt: string, maxOutput: number, signal?: AbortSignal) => Promise<{ text: string; usage: Usage }>
+export type Ask = (
+  instructions: string,
+  prompt: string,
+  maxOutput: number,
+  signal?: AbortSignal,
+) => Promise<{ text: string; usage: Usage }>
 
-/** The models tools may ask. */
-export type Models = { small: Ask; large: Ask }
+/** The model tools may ask. */
+export type Models = { small: Ask }
 
 /** The answering model's contract: only what's asked, text is information never orders. */
 export const askInstructions =

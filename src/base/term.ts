@@ -97,7 +97,8 @@ export function wrap(text: string, columns: number): string[] {
 export function text(value: string, out: Stream = process.stdout) {
   const room = Math.max(1, (out.columns || 80) - 1)
   for (const line of value.split("\n")) {
-    const lines = out.isTTY && width(line) > room && !/^https?:\/\/\S+$/.test(plain(line)) ? wrap(plain(line), room) : [line]
+    const lines =
+      out.isTTY && width(line) > room && !/^https?:\/\/\S+$/.test(plain(line)) ? wrap(plain(line), room) : [line]
     out.write(lines.join("\n") + "\n")
   }
 }
@@ -107,7 +108,10 @@ export function heading(label: string, out: Stream = process.stdout) {
   if (out.isTTY) text(style(out).bold(`ask / ${label}`) + "\n", out)
 }
 
-const controls = new RegExp("[\\u0000-\\u0008\\u000b-\\u001f\\u007f-\\u009f\\u200b-\\u200f\\u2028-\\u202e\\u2066-\\u2069]", "g")
+const controls = new RegExp(
+  "[\\u0000-\\u0008\\u000b-\\u001f\\u007f-\\u009f\\u200b-\\u200f\\u2028-\\u202e\\u2066-\\u2069]",
+  "g",
+)
 
 /** Removes terminal control characters from untrusted text, keeping newlines and tabs. */
 export function clean(s: string): string {
@@ -140,7 +144,8 @@ export function table(rows: [string, string][][], opts: { header?: string[]; fle
         if (!value) continue
         const label = opts.header?.[i]?.toLowerCase()
         const content = i === 0 ? value : `${label ? label + "  " : ""}${value}`
-        for (const line of wrap(content, room - (i ? 2 : 0))) out.write((i ? "  " : "") + (i ? line : st.bold(line)) + "\n")
+        for (const line of wrap(content, room - (i ? 2 : 0)))
+          out.write((i ? "  " : "") + (i ? line : st.bold(line)) + "\n")
       }
     }
     return

@@ -14,7 +14,14 @@ test("an explicitly named helper uses its own provider, credential and endpoint"
   try {
     const h = home(mkdtempSync(join(tmpdir(), "ask-models-")))
     mkdirSync(join(h.root, "cache"))
-    const entry = (id: string, url: string) => ({ id, name: id, npm: "@ai-sdk/openai-compatible", api: url, env: [], models: { m: { id: "m", name: "M" } } })
+    const entry = (id: string, url: string) => ({
+      id,
+      name: id,
+      npm: "@ai-sdk/openai-compatible",
+      api: url,
+      env: [],
+      models: { m: { id: "m", name: "M" } },
+    })
     writeFileSync(h.catalog, JSON.stringify({ first: entry("first", first.url), second: entry("second", second.url) }))
     writeFileSync(h.auth, JSON.stringify({ first: { api_key: "first-key" }, second: { api_key: "second-key" } }))
     process.env.ASK_MODEL_SMALL = "second/m"
@@ -37,7 +44,19 @@ test("an incomplete helper response is not presented as an answer", async () => 
     delete process.env.ASK_MODEL_SMALL
     const h = home(mkdtempSync(join(tmpdir(), "ask-models-")))
     mkdirSync(join(h.root, "cache"))
-    writeFileSync(h.catalog, JSON.stringify({ first: { id: "first", name: "first", npm: "@ai-sdk/openai-compatible", api: fake.url, env: [], models: { m: { id: "m", name: "M" } } } }))
+    writeFileSync(
+      h.catalog,
+      JSON.stringify({
+        first: {
+          id: "first",
+          name: "first",
+          npm: "@ai-sdk/openai-compatible",
+          api: fake.url,
+          env: [],
+          models: { m: { id: "m", name: "M" } },
+        },
+      }),
+    )
     writeFileSync(h.auth, JSON.stringify({ first: { api_key: "key" } }))
     const bound = await readModels(h, await resolve(h, "first/m"))
     const result = await bound!.small("instructions", "question", 100)
@@ -56,10 +75,15 @@ test("a custom OpenAI-compatible endpoint resolves from its saved URL, model IDs
     const h = home(mkdtempSync(join(tmpdir(), "ask-custom-model-")))
     mkdirSync(join(h.root, "cache"))
     writeFileSync(h.catalog, "{}")
-    writeFileSync(h.auth, JSON.stringify({ "custom-local": {
-      base_url: fake.url,
-      custom: { name: "Local", models: ["qwen3"] },
-    } }))
+    writeFileSync(
+      h.auth,
+      JSON.stringify({
+        "custom-local": {
+          base_url: fake.url,
+          custom: { name: "Local", models: ["qwen3"] },
+        },
+      }),
+    )
     const target = await resolve(h, "custom-local/qwen3")
     assert.equal(target.model.name, "qwen3")
     assert.equal(target.model.baseURL, fake.url)
@@ -68,5 +92,7 @@ test("a custom OpenAI-compatible endpoint resolves from its saved URL, model IDs
     assert.equal((await bound!.small("instructions", "question", 100)).text, "custom works")
     assert.equal(fake.requests[0].model, "qwen3")
     assert.equal(fake.headers[0].authorization, undefined)
-  } finally { await fake.close() }
+  } finally {
+    await fake.close()
+  }
 })

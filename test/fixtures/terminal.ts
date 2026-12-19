@@ -21,47 +21,123 @@ export async function preview(columns: number, monochrome = true): Promise<strin
     else process.env.NO_COLOR = "1"
     Date.now = () => Date.parse("2026-11-06T12:00:00Z")
     for (const stream of [process.stdout, process.stderr]) {
-      for (const [key, value] of Object.entries({ isTTY: true, columns, rows: 24, write: (chunk: string) => { output += chunk; return true } })) {
+      for (const [key, value] of Object.entries({
+        isTTY: true,
+        columns,
+        rows: 24,
+        write: (chunk: string) => {
+          output += chunk
+          return true
+        },
+      })) {
         const before = Object.getOwnPropertyDescriptor(stream, key)
         Object.defineProperty(stream, key, { configurable: true, value })
-        restore.push(() => before ? Object.defineProperty(stream, key, before) : Reflect.deleteProperty(stream, key))
+        restore.push(() => (before ? Object.defineProperty(stream, key, before) : Reflect.deleteProperty(stream, key)))
       }
     }
     mkdirSync(join(root, "cache"))
-    writeFileSync(join(root, "cache/models.json"), JSON.stringify({ example: { id: "example", name: "Example", env: [], api: "http://127.0.0.1:1/v1", npm: "@ai-sdk/openai-compatible", models: { reader: { id: "reader", name: "Reader", tool_call: true, limit: { context: 128000 } } } } }))
+    writeFileSync(
+      join(root, "cache/models.json"),
+      JSON.stringify({
+        example: {
+          id: "example",
+          name: "Example",
+          env: [],
+          api: "http://127.0.0.1:1/v1",
+          npm: "@ai-sdk/openai-compatible",
+          models: { reader: { id: "reader", name: "Reader", tool_call: true, limit: { context: 128000 } } },
+        },
+      }),
+    )
     writeFileSync(join(root, "config.json"), JSON.stringify({ model: "example/reader" }))
     writeFileSync(join(root, "auth.json"), JSON.stringify({ example: { api_key: "fixture-only" } }))
     mkdirSync(join(root, "sessions/abc123"), { recursive: true })
-    writeFileSync(join(root, "sessions/abc123/session.json"), JSON.stringify({
-      id: "abc123", dir: "/work/ask", created: "2026-11-06T11:55:00Z", turns: [{
-        prompt: "Review callback handling", model: "example/reader", write: false, timeout: 900,
-        state: "succeeded", started: "2026-11-06T11:55:00Z", finished: "2026-11-06T11:55:04Z",
-        answer: "The callback keeps the active login when a paste needs correcting.", usage: { input: 1400, output: 200, cached: 0 },
-      }],
-    }))
-    const section = (name: string) => { output += `\n--- ${name} ---\n\n` }
-    for (const args of [["-h"], ["settings", "-h"], ["models"], ["tools"], ["sessions", "--all"], ["show", "abc123"], ["sessiosn"], ["--all"]]) {
+    writeFileSync(
+      join(root, "sessions/abc123/session.json"),
+      JSON.stringify({
+        id: "abc123",
+        dir: "/work/ask",
+        created: "2026-11-06T11:55:00Z",
+        turns: [
+          {
+            prompt: "Review callback handling",
+            model: "example/reader",
+            write: false,
+            timeout: 900,
+            state: "succeeded",
+            started: "2026-11-06T11:55:00Z",
+            finished: "2026-11-06T11:55:04Z",
+            answer: "The callback keeps the active login when a paste needs correcting.",
+            usage: { input: 1400, output: 200, cached: 0 },
+          },
+        ],
+      }),
+    )
+    const section = (name: string) => {
+      output += `\n--- ${name} ---\n\n`
+    }
+    for (const args of [
+      ["-h"],
+      ["settings", "-h"],
+      ["models"],
+      ["tools"],
+      ["sessions", "--all"],
+      ["show", "abc123"],
+      ["sessiosn"],
+      ["--all"],
+    ]) {
       section(args.join(" "))
       await main(args)
     }
     section("settings picker")
     output += "ask / settings\n\n"
-    output += menu("", [
-      { label: "Default model", hint: "Reader · Example", value: "default" },
-      { label: "Connect a provider", value: "connect" },
-      { label: "Task timeout", hint: "15 minutes", value: "timeout" },
-      { label: "Done", value: "done" },
-    ], 1).join("\n") + "\n"
+    output +=
+      menu(
+        "",
+        [
+          { label: "Default model", hint: "Reader · Example", value: "default" },
+          { label: "Connect a provider", value: "connect" },
+          { label: "Task timeout", hint: "15 minutes", value: "timeout" },
+          { label: "Done", value: "done" },
+        ],
+        1,
+      ).join("\n") + "\n"
     section("model selection")
-    output += menu("", [{ label: "Reader", detail: "OpenCode Go", value: "reader" }, { label: "Writer", detail: "OpenCode Go", value: "writer" },
-      ...Array.from({ length: 28 }, (_, i) => ({ label: `Model ${i + 3}`, detail: "OpenCode Go", value: `model-${i + 3}` })),
-    ], 1, "", new Set(["reader"])).join("\n") + "\n"
+    output +=
+      menu(
+        "",
+        [
+          { label: "Reader", detail: "OpenCode Go", value: "reader" },
+          { label: "Writer", detail: "OpenCode Go", value: "writer" },
+          ...Array.from({ length: 28 }, (_, i) => ({
+            label: `Model ${i + 3}`,
+            detail: "OpenCode Go",
+            value: `model-${i + 3}`,
+          })),
+        ],
+        1,
+        "",
+        new Set(["reader"]),
+      ).join("\n") + "\n"
     section("empty filter")
     output += menu("Models", [], 0, "not-found").join("\n") + "\n"
     section("disconnect confirmation")
-    output += menu("Remove Example's saved API key and model selections?", [{ label: "Yes", value: true }, { label: "No", value: false }], 1).join("\n") + "\n"
+    output +=
+      menu(
+        "Remove Example's saved API key and model selections?",
+        [
+          { label: "Yes", value: true },
+          { label: "No", value: false },
+        ],
+        1,
+      ).join("\n") + "\n"
     section("callback paste")
-    output += field("Sign-in return URL", "http://127.0.0.1:1455/auth/callback?code=example&state=example", "58 characters").join("\n") + "\n"
+    output +=
+      field(
+        "Sign-in return URL",
+        "http://127.0.0.1:1455/auth/callback?code=example&state=example",
+        "58 characters",
+      ).join("\n") + "\n"
     section("secret paste")
     output += field("API key", "fixture-only-do-not-display", "", true).join("\n") + "\n"
     section("doctor")
@@ -71,7 +147,11 @@ export async function preview(columns: number, monochrome = true): Promise<strin
   } finally {
     for (const undo of restore.reverse()) undo()
     Date.now = now
-    for (const [key, value] of Object.entries({ ASK_HOME: original.home, NO_COLOR: original.color, TERM: original.term })) {
+    for (const [key, value] of Object.entries({
+      ASK_HOME: original.home,
+      NO_COLOR: original.color,
+      TERM: original.term,
+    })) {
       if (value === undefined) delete process.env[key]
       else process.env[key] = value
     }

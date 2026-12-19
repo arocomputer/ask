@@ -37,18 +37,31 @@ async function openai(opts: { nonce?: string; refuseFirstToken?: boolean; forge?
     refresh_token: refresh,
     expires_in: 3600,
     scope: "chatgpt.tokens.use.direct email offline_access openid profile resource.invoke",
-    id_token: sign({ iss: "https://auth.openai.com", aud: "oaiapp_1", sub: "user-1", email: "u@example.com", nonce: opts.nonce ?? pending?.nonce, exp: Math.floor(Date.now() / 1000) + 3600 }),
+    id_token: sign({
+      iss: "https://auth.openai.com",
+      aud: "oaiapp_1",
+      sub: "user-1",
+      email: "u@example.com",
+      nonce: opts.nonce ?? pending?.nonce,
+      exp: Math.floor(Date.now() / 1000) + 3600,
+    }),
   })
   const server = createServer(async (req, res) => {
     let body = ""
     for await (const chunk of req) body += chunk
-    const json = (status: number, v: object) => res.writeHead(status, { "content-type": "application/json" }).end(JSON.stringify(v))
+    const json = (status: number, v: object) =>
+      res.writeHead(status, { "content-type": "application/json" }).end(JSON.stringify(v))
     const url = new URL(req.url!, "http://x")
     if (url.pathname === "/.well-known/jwks.json") return json(200, { keys: [jwk] })
     if (url.pathname === "/api/accounts/oauth/token") {
       const f = new URLSearchParams(body)
       if (f.get("grant_type") === "authorization_code") {
-        const ok = f.get("client_id") === "oaiapp_1" && f.get("code") === "c1" && pending && createHash("sha256").update(f.get("code_verifier")!).digest("base64url") === pending.challenge && f.get("redirect_uri") === pending.redirect
+        const ok =
+          f.get("client_id") === "oaiapp_1" &&
+          f.get("code") === "c1" &&
+          pending &&
+          createHash("sha256").update(f.get("code_verifier")!).digest("base64url") === pending.challenge &&
+          f.get("redirect_uri") === pending.redirect
         return ok ? json(200, tokens()) : json(400, { error: "invalid_grant" })
       }
       seen.refreshes++
@@ -62,16 +75,26 @@ async function openai(opts: { nonce?: string; refuseFirstToken?: boolean; forge?
       return res.writeHead(200).end()
     }
     if (url.pathname === "/v1/models")
-      return json(200, { models: [{ slug: "gpt-plan", display_name: "GPT Plan", visibility: "list" }, { slug: "hidden", display_name: "Hidden", visibility: "hide" }] })
+      return json(200, {
+        models: [
+          { slug: "gpt-plan", display_name: "GPT Plan", visibility: "list" },
+          { slug: "hidden", display_name: "Hidden", visibility: "hide" },
+        ],
+      })
     if (url.pathname === "/v1/responses") {
       seen.responses.push(JSON.parse(body))
       seen.auth.push(String(req.headers.authorization))
-      if (opts.refuseFirstToken && req.headers.authorization === "Bearer a0") return json(401, { error: { message: "expired" } })
+      if (opts.refuseFirstToken && req.headers.authorization === "Bearer a0")
+        return json(401, { error: { message: "expired" } })
       const call = seen.responses.length === 1 && !opts.refuseFirstToken
       res.writeHead(200, { "content-type": "text/event-stream" })
-      const item = call ? { type: "function_call", call_id: "c", namespace: "ask", name: "ask.list", arguments: "{}" } : { type: "message", role: "assistant", content: [{ type: "output_text", text: "done" }] }
+      const item = call
+        ? { type: "function_call", call_id: "c", namespace: "ask", name: "ask.list", arguments: "{}" }
+        : { type: "message", role: "assistant", content: [{ type: "output_text", text: "done" }] }
       res.write(`data: ${JSON.stringify({ type: "response.output_item.done", item })}\n\n`)
-      return res.end(`data: ${JSON.stringify({ type: "response.completed", response: { status: "completed", usage: {} } })}\n\n`)
+      return res.end(
+        `data: ${JSON.stringify({ type: "response.completed", response: { status: "completed", usage: {} } })}\n\n`,
+      )
     }
     res.writeHead(404).end()
   })
@@ -124,7 +147,10 @@ describe("chatgpt", () => {
     const attempt = await begin(h)
     try {
       const q = o.authorize(attempt.url)
-      assert.deepEqual([q.get("client_id"), q.get("agent_name_hint"), q.get("code_challenge_method"), q.get("resource")], ["dynamic_agent_client", "Ask", "S256", "https://api.openai.com/v1"])
+      assert.deepEqual(
+        [q.get("client_id"), q.get("agent_name_hint"), q.get("code_challenge_method"), q.get("resource")],
+        ["dynamic_agent_client", "Ask", "S256", "https://api.openai.com/v1"],
+      )
       assert.equal(q.get("scope"), "openid profile email offline_access resource.invoke chatgpt.tokens.use.direct")
       assert.match(q.get("redirect_uri")!, /^http:\/\/127\.0\.0\.1:\d+\/auth\/callback$/)
       const host = JSON.parse(readFileSync(join(h.root, "host.json"), "utf8")).id
@@ -136,7 +162,10 @@ describe("chatgpt", () => {
       attempt.close()
     }
     const saved = readJSON<Auth>(h.auth, {}).chatgpt as Record<string, unknown>
-    assert.deepEqual([saved.client_id, saved.subject, saved.email, saved.refresh_token], ["oaiapp_1", "user-1", "u@example.com", "r0"])
+    assert.deepEqual(
+      [saved.client_id, saved.subject, saved.email, saved.refresh_token],
+      ["oaiapp_1", "user-1", "u@example.com", "r0"],
+    )
     assert.ok(signedIn(h))
   })
 
@@ -165,7 +194,10 @@ describe("chatgpt", () => {
     const attempt = await begin(h)
     try {
       const q = o.authorize(attempt.url)
-      await assert.rejects(attempt.finish(`${q.get("redirect_uri")}?code=c1&state=${q.get("state")}&client_id=oaiapp_1`), /didn't check out/)
+      await assert.rejects(
+        attempt.finish(`${q.get("redirect_uri")}?code=c1&state=${q.get("state")}&client_id=oaiapp_1`),
+        /didn't check out/,
+      )
     } finally {
       attempt.close()
     }
@@ -179,7 +211,10 @@ describe("chatgpt", () => {
     const attempt = await begin(h)
     try {
       const q = o.authorize(attempt.url)
-      await assert.rejects(attempt.finish(`${q.get("redirect_uri")}?code=c1&state=${q.get("state")}&client_id=oaiapp_1`), /didn't check out/)
+      await assert.rejects(
+        attempt.finish(`${q.get("redirect_uri")}?code=c1&state=${q.get("state")}&client_id=oaiapp_1`),
+        /didn't check out/,
+      )
     } finally {
       attempt.close()
     }
@@ -191,15 +226,24 @@ describe("chatgpt", () => {
     servers.push(o)
     const attempt = await begin(fresh())
     try {
-      await assert.rejects(attempt.finish("https://auth.openai.com/sign-in-with-chatgpt/consent"), new RegExp(`isn't finished yet.*http://127\\.0\\.0\\.1:${attempt.port}/auth/callback`))
+      await assert.rejects(
+        attempt.finish("https://auth.openai.com/sign-in-with-chatgpt/consent"),
+        new RegExp(`isn't finished yet.*http://127\\.0\\.0\\.1:${attempt.port}/auth/callback`),
+      )
     } finally {
       attempt.close()
     }
   })
 
   test("over SSH, the port-forward command targets the address the client reached", () => {
-    assert.equal(tunnel(1455, { SSH_CONNECTION: "203.0.113.9 50000 198.51.100.7 22" }, "me"), "ssh -N -L 1455:127.0.0.1:1455 me@198.51.100.7")
-    assert.equal(tunnel(40123, { SSH_CONNECTION: "203.0.113.9 50000 198.51.100.7 2222" }, "me"), "ssh -N -L 40123:127.0.0.1:40123 -p 2222 me@198.51.100.7")
+    assert.equal(
+      tunnel(1455, { SSH_CONNECTION: "203.0.113.9 50000 198.51.100.7 22" }, "me"),
+      "ssh -N -L 1455:127.0.0.1:1455 me@198.51.100.7",
+    )
+    assert.equal(
+      tunnel(40123, { SSH_CONNECTION: "203.0.113.9 50000 198.51.100.7 2222" }, "me"),
+      "ssh -N -L 40123:127.0.0.1:40123 -p 2222 me@198.51.100.7",
+    )
     assert.equal(tunnel(1455, {}, "me"), undefined)
   })
 
@@ -209,7 +253,10 @@ describe("chatgpt", () => {
     const attempt = await begin(fresh())
     try {
       const q = o.authorize(attempt.url)
-      await assert.rejects(attempt.finish(`${q.get("redirect_uri")}?code=c1&state=forged&client_id=oaiapp_1`), /does not match this login/)
+      await assert.rejects(
+        attempt.finish(`${q.get("redirect_uri")}?code=c1&state=forged&client_id=oaiapp_1`),
+        /does not match this login/,
+      )
       await attempt.finish(`${q.get("redirect_uri")}?code=c1&state=${q.get("state")}&client_id=oaiapp_1`)
     } finally {
       attempt.close()
@@ -224,7 +271,12 @@ describe("chatgpt", () => {
     const script = `import { access } from ${JSON.stringify(join(import.meta.dirname, "..", "..", "src", "providers", "chatgpt.ts"))}; import { home } from ${JSON.stringify(join(import.meta.dirname, "..", "..", "src", "base", "home.ts"))}; process.stdout.write(await access(home(${JSON.stringify(h.root)})))`
     const runOne = () =>
       new Promise<string>((done, fail) =>
-        execFile(process.execPath, ["--input-type=module", "-e", script], { env: { ...process.env, ASK_CHATGPT_ORIGIN: o.origin } }, (err, out, stderr) => (err ? fail(new Error(stderr)) : done(out))),
+        execFile(
+          process.execPath,
+          ["--input-type=module", "-e", script],
+          { env: { ...process.env, ASK_CHATGPT_ORIGIN: o.origin } },
+          (err, out, stderr) => (err ? fail(new Error(stderr)) : done(out)),
+        ),
       )
     const tokens = await Promise.all([runOne(), runOne(), runOne()])
     assert.deepEqual(tokens, ["a1", "a1", "a1"])
@@ -235,7 +287,12 @@ describe("chatgpt", () => {
     const { h, o } = await signedInHome({ refuseFirstToken: true })
     const c = await catalog(h)
     const m = find(c, "chatgpt/gpt-plan")
-    const r = await run({ provider: connect(m, credential(h, "chatgpt", [])!.key), model: m.id, dir: h.root, prompt: "Hi" })
+    const r = await run({
+      provider: connect(m, credential(h, "chatgpt", [])!.key),
+      model: m.id,
+      dir: h.root,
+      prompt: "Hi",
+    })
     assert.equal(r.answer, "done")
     assert.deepEqual(o.seen.auth, ["Bearer a0", "Bearer a1"])
   })
@@ -244,10 +301,18 @@ describe("chatgpt", () => {
     const { h, o } = await signedInHome()
     mkdirSync(join(h.root, "work"))
     const m = find(await catalog(h), "chatgpt/gpt-plan")
-    const r = await run({ provider: connect(m, credential(h, "chatgpt", [])!.key), model: m.id, dir: join(h.root, "work"), prompt: "List" })
+    const r = await run({
+      provider: connect(m, credential(h, "chatgpt", [])!.key),
+      model: m.id,
+      dir: join(h.root, "work"),
+      prompt: "List",
+    })
     assert.equal(r.answer, "done")
     const tools = o.seen.responses[0].tools
-    assert.deepEqual([tools.length, tools[0].type, tools[0].name, tools[0].tools.map((t: any) => t.name)], [1, "namespace", "ask", ["read", "list", "grep", "git", "fetch"]])
+    assert.deepEqual(
+      [tools.length, tools[0].type, tools[0].name, tools[0].tools.map((t: any) => t.name)],
+      [1, "namespace", "ask", ["read", "list", "grep", "git", "fetch"]],
+    )
     assert.equal(o.seen.responses[0].store, false)
     assert.equal((r.messages[2] as { name: string }).name, "list")
   })

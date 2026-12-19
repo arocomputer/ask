@@ -90,7 +90,12 @@ export function now(): string {
 }
 
 /** Creates a session folder with its first turn, marked running. */
-export function create(h: Home, dir: string, turn: Omit<Turn, "state" | "started">, worktree?: Record["worktree"]): Session {
+export function create(
+  h: Home,
+  dir: string,
+  turn: Omit<Turn, "state" | "started">,
+  worktree?: Record["worktree"],
+): Session {
   mkdirSync(h.sessions, { recursive: true, mode: 0o700 })
   for (;;) {
     const id = Array.from({ length: 6 }, () => alphabet[randomInt(alphabet.length)]).join("")
@@ -101,7 +106,14 @@ export function create(h: Home, dir: string, turn: Omit<Turn, "state" | "started
       continue
     }
     const created = now()
-    const s: Session = { id, created, dir, ...(worktree ? { worktree } : {}), turns: [{ ...turn, state: "running", started: created }], folder }
+    const s: Session = {
+      id,
+      created,
+      dir,
+      ...(worktree ? { worktree } : {}),
+      turns: [{ ...turn, state: "running", started: created }],
+      folder,
+    }
     save(s)
     return s
   }
@@ -110,7 +122,8 @@ export function create(h: Home, dir: string, turn: Omit<Turn, "state" | "started
 /** Opens a session by id, or throws what to do. */
 export function open(h: Home, id: string): Session {
   const clean = id.trim().toLowerCase()
-  if (!/^[a-z0-9]{1,32}$/.test(clean)) throw new Error(`${JSON.stringify(id)} isn't a session id; ask sessions lists them`)
+  if (!/^[a-z0-9]{1,32}$/.test(clean))
+    throw new Error(`${JSON.stringify(id)} isn't a session id; ask sessions lists them`)
   const folder = join(h.sessions, clean)
   const rec = readJSON<Record | undefined>(join(folder, "session.json"), undefined)
   if (!rec) throw new Error(`no session ${clean}; ask sessions lists them`)
@@ -215,8 +228,12 @@ function held(path: string): boolean {
   if (!info) return false
   const owner = readJSON<{ pid?: number }>(join(path, "owner"), {}).pid
   if (!owner) return Date.now() - info.mtimeMs < startup
-  try { process.kill(owner, 0); return true }
-  catch (err) { return (err as NodeJS.ErrnoException).code !== "ESRCH" }
+  try {
+    process.kill(owner, 0)
+    return true
+  } catch (err) {
+    return (err as NodeJS.ErrnoException).code !== "ESRCH"
+  }
 }
 
 /**
@@ -248,11 +265,16 @@ export function worker(s: Session): number | undefined {
     if ((err as NodeJS.ErrnoException).code !== "EPERM") return undefined
   }
   try {
-    const command = execFileSync("ps", ["-p", String(pid), "-o", "command="], { stdio: ["ignore", "pipe", "ignore"] }).toString()
+    const command = execFileSync("ps", ["-p", String(pid), "-o", "command="], {
+      stdio: ["ignore", "pipe", "ignore"],
+    }).toString()
     return command.trimEnd().endsWith(` __worker ${s.folder}`) ? pid : undefined
   } catch {
-    try { process.kill(pid, 0) }
-    catch (err) { if ((err as NodeJS.ErrnoException).code === "ESRCH") return undefined }
+    try {
+      process.kill(pid, 0)
+    } catch (err) {
+      if ((err as NodeJS.ErrnoException).code === "ESRCH") return undefined
+    }
     // Fail closed if ps is unavailable: do not duplicate a possibly live worker.
     throw new Error(`cannot verify worker ${pid}; ensure ps is installed before resuming or stopping ${s.id}`)
   }
@@ -268,5 +290,12 @@ export function status(s: Session): Turn {
   if (!running(t) || alive(s)) return t
   const fresh = latest(reload(s))
   if (!running(fresh)) return fresh
-  return { ...fresh, state: "failed", error: { message: "the worker stopped before the turn finished", hint: `collect resumes it where it left off, or {"continue": "${s.id}"}; its log is ${join(s.folder, "log")}` } }
+  return {
+    ...fresh,
+    state: "failed",
+    error: {
+      message: "the worker stopped before the turn finished",
+      hint: `collect resumes it where it left off, or {"continue": "${s.id}"}; its log is ${join(s.folder, "log")}`,
+    },
+  }
 }

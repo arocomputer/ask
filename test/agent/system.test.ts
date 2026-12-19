@@ -17,7 +17,18 @@ test("instruction symlinks cannot send outside files to a provider", async () =>
 test("prompt construction never executes repository fsmonitor", async () => {
   const dir = mkdtempSync(join(tmpdir(), "ask-instructions-"))
   execFileSync("git", ["init", "-q", dir])
-  execFileSync("git", ["-C", dir, "-c", "user.name=Test", "-c", "user.email=test@example.com", "commit", "--allow-empty", "-qm", "initial"])
+  execFileSync("git", [
+    "-C",
+    dir,
+    "-c",
+    "user.name=Test",
+    "-c",
+    "user.email=test@example.com",
+    "commit",
+    "--allow-empty",
+    "-qm",
+    "initial",
+  ])
   const marker = join(dir, "monitor-ran")
   execFileSync("git", ["-C", dir, "config", "core.fsmonitor", `touch '${marker}'`])
   await instructions(dir, false, false)

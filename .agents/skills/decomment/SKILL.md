@@ -96,6 +96,6 @@ comment and report the constraint as unenforced.
 
 ## 5. Verify and report
 
-Run `bun run check` and `bun run test`. Report how many comments you deleted and restored, reruns,
+Run `./x check`. Report how many comments you deleted and restored, reruns,
 sketches, fixes, enforcement offered and done, constraints left unenforced,
 and other open work.

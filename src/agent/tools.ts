@@ -52,24 +52,49 @@ const fileLimit = 20_000
 /** The tools for a turn: read-only, or with write, edit and shell too. */
 export function tools(write: boolean): Tool[] {
   const files = [read, list, grep, git, ...(write ? [writeTool, edit] : [])]
-  return [...files.map((tool) => ({ ...tool, run: (args: Args, ctx: Context) => isolated(tool, args, ctx) })), fetch, ...(write ? [{ ...shell, async run(args: Args, ctx: Context) {
-    if (ctx.sandbox) return shell.run(args, ctx)
-    const sandbox = await confine(ctx.dir)
-    try { return await shell.run(args, { ...ctx, sandbox }) }
-    finally { await sandbox.close() }
-  } }] : [])]
+  return [
+    ...files.map((tool) => ({ ...tool, run: (args: Args, ctx: Context) => isolated(tool, args, ctx) })),
+    fetch,
+    ...(write
+      ? [
+          {
+            ...shell,
+            async run(args: Args, ctx: Context) {
+              if (ctx.sandbox) return shell.run(args, ctx)
+              const sandbox = await confine(ctx.dir)
+              try {
+                return await shell.run(args, { ...ctx, sandbox })
+              } finally {
+                await sandbox.close()
+              }
+            },
+          },
+        ]
+      : []),
+  ]
 }
 
 /** Start ask's confined child for `name`, which runs that one tool or, for `serve`, many reads. */
 function launch(sb: Sandbox, name: string, dir: string) {
-  const script = fileURLToPath(new URL(import.meta.url.endsWith(".ts") ? "../files.ts" : "../files.js", import.meta.url))
+  const script = fileURLToPath(
+    new URL(import.meta.url.endsWith(".ts") ? "../files.ts" : "../files.js", import.meta.url),
+  )
   const bundled = script.startsWith("/$bunfs")
-  const command = sb.execute([process.execPath, ...(bundled ? ["__tool"] : [script]), name], [process.execPath, ...(bundled ? [] : [dirname(script), join(dirname(script), "..", "package.json")])])
-  return spawn(command.file, command.args, { cwd: dir, env: command.env, detached: true, stdio: ["pipe", "pipe", "pipe"] })
+  const command = sb.execute(
+    [process.execPath, ...(bundled ? ["__tool"] : [script]), name],
+    [process.execPath, ...(bundled ? [] : [dirname(script), join(dirname(script), "..", "package.json")])],
+  )
+  return spawn(command.file, command.args, {
+    cwd: dir,
+    env: command.env,
+    detached: true,
+    stdio: ["pipe", "pipe", "pipe"],
+  })
 }
 
 /** A value as one line. Node also ends lines at U+2028 and U+2029, which JSON leaves as they are. */
-const frame = (value: unknown) => JSON.stringify(value).replace(/[\u2028\u2029]/g, (c) => c === "\u2028" ? "\\u2028" : "\\u2029") + "\n"
+const frame = (value: unknown) =>
+  JSON.stringify(value).replace(/[\u2028\u2029]/g, (c) => (c === "\u2028" ? "\\u2028" : "\\u2029")) + "\n"
 
 /** The argument that makes a confined child answer reads, one JSON line each, until its input ends. */
 const serve = "__serve"
@@ -98,13 +123,17 @@ class Reader {
         this.#child = { process: launch(sandbox, serve, this.#dir), sandbox }
         this.#child.process.stdin.on("error", () => {})
       }
-      const reply = JSON.parse(await reading(this.#child.process, signal, name, (stdin) => stdin.write(frame({ name, args }))))
+      const reply = JSON.parse(
+        await reading(this.#child.process, signal, name, (stdin) => stdin.write(frame({ name, args }))),
+      )
       if (reply.error) throw new Error(reply.error)
       return reply.result
     } catch (err) {
       if (err instanceof Unfinished) await this.stop()
       throw err
-    } finally { this.busy = false }
+    } finally {
+      this.busy = false
+    }
   }
 
   async stop(): Promise<void> {
@@ -120,7 +149,12 @@ class Reader {
 class Unfinished extends Error {}
 
 /** Send a confined child its input and wait for the one line it answers with, within bounds. */
-function reading(child: ReturnType<typeof launch>, signal: AbortSignal | undefined, name: string, send: (stdin: typeof child.stdin) => void): Promise<string> {
+function reading(
+  child: ReturnType<typeof launch>,
+  signal: AbortSignal | undefined,
+  name: string,
+  send: (stdin: typeof child.stdin) => void,
+): Promise<string> {
   return new Promise((resolve, reject) => {
     const chunks: Buffer[] = []
     const stderr = collector()
@@ -134,10 +168,11 @@ function reading(child: ReturnType<typeof launch>, signal: AbortSignal | undefin
       child.off("close", closed)
       finish()
     }
-    const fail = (reason: string) => settle(() => {
-      group(child.pid, "SIGKILL")
-      reject(new Unfinished(`confined ${name} failed: ${reason}`))
-    })
+    const fail = (reason: string) =>
+      settle(() => {
+        group(child.pid, "SIGKILL")
+        reject(new Unfinished(`confined ${name} failed: ${reason}`))
+      })
     const stop = () => fail("stopped")
     const broken = (err: Error) => fail(err.message)
     const closed = (code: number | null) => fail(stderr.text(4000) || `exit ${code}`)
@@ -164,10 +199,10 @@ const readers = new WeakMap<Sandbox, Map<string, Reader>>()
 
 function reader(turn: Sandbox, dir: string): Reader {
   let mine = readers.get(turn)
-  if (!mine) readers.set(turn, mine = new Map())
+  if (!mine) readers.set(turn, (mine = new Map()))
   let found = mine.get(dir)
   if (!found) {
-    mine.set(dir, found = new Reader(dir, turn.enabled))
+    mine.set(dir, (found = new Reader(dir, turn.enabled)))
     turn.onClose(() => found!.stop())
   }
   return found
@@ -190,22 +225,31 @@ async function isolated(tool: Tool, args: Args, ctx: Context): Promise<string> {
     const reply = JSON.parse(await reading(child, ctx.signal, tool.name, (stdin) => stdin.end(frame(args))))
     if (reply.error) throw new Error(reply.error)
     return reply.result
-  } finally { await sb.close() }
+  } finally {
+    await sb.close()
+  }
 }
 
 /**
  * Internal child entry point: answers each line of input with a line of output. Only local
  * filesystem tools are available here, and a shared reader only has those that just read.
  */
-export async function toolMain(name: string, input: AsyncIterable<string>, output: (line: string) => void): Promise<void> {
+export async function toolMain(
+  name: string,
+  input: AsyncIterable<string>,
+  output: (line: string) => void,
+): Promise<void> {
   for await (const line of input) {
     let reply: { result: string } | { error: string }
     try {
-      const call = name === serve ? JSON.parse(line) as { name: string; args: Args } : { name, args: JSON.parse(line) as Args }
+      const call =
+        name === serve ? (JSON.parse(line) as { name: string; args: Args }) : { name, args: JSON.parse(line) as Args }
       const tool = (name === serve ? reads : [git, writeTool, edit, ...reads]).find((t) => t.name === call.name)
       if (!tool) throw new Error("unknown filesystem tool")
       reply = { result: await tool.run(call.args, { dir: process.cwd() }) }
-    } catch (err) { reply = { error: (err as Error).message } }
+    } catch (err) {
+      reply = { error: (err as Error).message }
+    }
     output(frame(reply))
   }
 }
@@ -217,7 +261,10 @@ export function projectInstructions(dir: string, root: string, sandbox?: Context
 
 /** Internal instruction loader; never offered as a model tool. */
 const project: Tool = {
-  name: "__project", description: "Load repository instructions", parameters: {}, readonly: true,
+  name: "__project",
+  description: "Load repository instructions",
+  parameters: {},
+  readonly: true,
   async run(args, { dir }) {
     const root = await realpath(dir)
     for (let d = await resolve(dir, str(args, "path")); ; d = dirname(d)) {
@@ -258,17 +305,22 @@ async function contents(path: string, shared = false): Promise<Buffer> {
   const file = await open(path, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK)
   try {
     const info = await file.stat()
-    if (!info.isFile() || (info.nlink !== 1 && !(shared && packages.test(path)))) throw new Error("only regular files without hard-link aliases can be read")
+    if (!info.isFile() || (info.nlink !== 1 && !(shared && packages.test(path))))
+      throw new Error("only regular files without hard-link aliases can be read")
     return await file.readFile()
-  } finally { await file.close() }
+  } finally {
+    await file.close()
+  }
 }
 
-const patternNote = "A pattern without a slash matches file names anywhere, like *.ts; with a slash it matches paths, like src/**/*.ts."
+const patternNote =
+  "A pattern without a slash matches file names anywhere, like *.ts; with a slash it matches paths, like src/**/*.ts."
 
 const read: Tool = {
   name: "read",
   description: `Read a text file, up to ${lineLimit} lines or 64 KiB from an optional 1-based line. It prints with line numbers, as N<tab>text, for citing lines, and says where to continue when more remain.`,
-  scripting: "content is the same text without the numbers, for parsing; nextLine is where to continue, or null at the end.",
+  scripting:
+    "content is the same text without the numbers, for parsing; nextLine is where to continue, or null at the end.",
   parameters: schema(
     {
       path: { type: "string", description: "File path, relative to the working directory" },
@@ -281,12 +333,21 @@ const read: Tool = {
   structured: "{ content: string, startLine: number, nextLine: number | null, clipped: boolean, binary: boolean }",
   async run(args, { dir }) {
     const path = await resolve(dir, str(args, "path"))
-    if (secret(path)) throw new Error(`${str(args, "path")} is an environment file, which holds secrets, so read doesn't open it; its example, like .env.example, is fine`)
+    if (secret(path))
+      throw new Error(
+        `${str(args, "path")} is an environment file, which holds secrets, so read doesn't open it; its example, like .env.example, is fine`,
+      )
     const b = await contents(path, true)
     const start = Math.max(1, Math.floor(num(args, "line") ?? 1))
     const limit = Math.min(lineLimit, Math.max(1, Math.floor(num(args, "limit") ?? lineLimit)))
     if (b.subarray(0, 8192).includes(0))
-      return result(args, `${str(args, "path")} is a binary file of ${b.length} bytes`, { content: "", startLine: start, nextLine: null, clipped: false, binary: true })
+      return result(args, `${str(args, "path")} is a binary file of ${b.length} bytes`, {
+        content: "",
+        startLine: start,
+        nextLine: null,
+        clipped: false,
+        binary: true,
+      })
     const lines = b.toString("utf8").split("\n")
     const newline = lines.at(-1) === "" && b.length > 0
     if (lines.at(-1) === "") lines.pop()
@@ -325,7 +386,13 @@ const read: Tool = {
       text += `${start + i}\t${line.length > 2000 ? line.slice(0, 2000) + "…" : line}\n`
     }
     if (n <= lines.length) text += `[${lines.length - n + 1} more lines; continue from line ${n}]`
-    return result(args, text || "(empty file)", { content: page.join(""), startLine: start, nextLine: n <= lines.length ? n : null, clipped, binary: false })
+    return result(args, text || "(empty file)", {
+      content: page.join(""),
+      startLine: start,
+      nextLine: n <= lines.length ? n : null,
+      clipped,
+      binary: false,
+    })
   },
 }
 
@@ -355,8 +422,13 @@ const list: Tool = {
     const paths = names.map((name) => relative(root, join(path, name)) + (name.endsWith("/") ? "/" : "")).sort()
     const truncated = paths.length > listLimit
     const shown = paths.slice(0, listLimit)
-    const text = !paths.length ? (pattern ? "(no matches)" : "(empty)")
-      : truncated ? [...shown, `[${paths.length - listLimit} more; narrow the path or pattern]`].join("\n") : shown.join("\n")
+    const text = !paths.length
+      ? pattern
+        ? "(no matches)"
+        : "(empty)"
+      : truncated
+        ? [...shown, `[${paths.length - listLimit} more; narrow the path or pattern]`].join("\n")
+        : shown.join("\n")
     return result(args, text, { paths: shown, truncated })
   },
 }
@@ -381,7 +453,10 @@ const grep: Tool = {
     // Flags written the way other dialects write them, as (?i), which JavaScript rejects.
     // Wherever one sits, it applies to the whole pattern.
     const flags = new Set<string>()
-    const pattern = source.replace(/(?<!\\)\(\?([ims]+)\)/g, (_, set: string) => { for (const flag of set) flags.add(flag); return "" })
+    const pattern = source.replace(/(?<!\\)\(\?([ims]+)\)/g, (_, set: string) => {
+      for (const flag of set) flags.add(flag)
+      return ""
+    })
     let re: RegExp
     let note = ""
     try {
@@ -389,7 +464,14 @@ const grep: Tool = {
     } catch (err) {
       // Usually a parenthesis whose backslash a string literal swallowed, or a glob: search for
       // the text itself and say so, rather than spend a turn on the error.
-      re = new RegExp(pattern.split("|").filter(Boolean).map((part) => part.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|") || "(?!)", [...flags].join(""))
+      re = new RegExp(
+        pattern
+          .split("|")
+          .filter(Boolean)
+          .map((part) => part.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"))
+          .join("|") || "(?!)",
+        [...flags].join(""),
+      )
       note = `\n[the pattern is not a valid regular expression (${(err as Error).message}), so ${pattern.includes("|") ? "each |-separated part" : "it"} was searched for as plain text]`
     }
     const path = await resolve(dir, str(args, "path"))
@@ -415,14 +497,20 @@ const grep: Tool = {
       const lines = b.toString("utf8").split("\n")
       for (let i = 0; i < lines.length; i++) {
         if (!re.test(lines[i])) continue
-        if (matches.length === limit) { truncated = true; break scan }
+        if (matches.length === limit) {
+          truncated = true
+          break scan
+        }
         const line = lines[i].length > 300 ? lines[i].slice(0, 300) + "…" : lines[i]
         matches.push({ path: shown, line: i + 1, text: line })
       }
     }
     const text = matches.length
-      ? matches.map(({ path, line, text }) => `${path}:${line}:${text}`).join("\n") + (truncated ? "\n[more matches not shown; narrow the pattern or path]" : "")
-      : isFile ? `(no matches in ${relative(root, path)})` : nothing(searched, relative(root, path), str(args, "glob"))
+      ? matches.map(({ path, line, text }) => `${path}:${line}:${text}`).join("\n") +
+        (truncated ? "\n[more matches not shown; narrow the pattern or path]" : "")
+      : isFile
+        ? `(no matches in ${relative(root, path)})`
+        : nothing(searched, relative(root, path), str(args, "glob"))
     return result(args, text + note, { matches, truncated })
   },
 }
@@ -456,8 +544,13 @@ const writeTool: Tool = {
 
 const edit: Tool = {
   name: "edit",
-  description: "Replace one exact occurrence of old with new in a file. Fails unless old occurs exactly once. Copy old from the file itself, without read's line numbers.",
-  parameters: schema({ path: { type: "string" }, old: { type: "string" }, new: { type: "string" } }, ["path", "old", "new"]),
+  description:
+    "Replace one exact occurrence of old with new in a file. Fails unless old occurs exactly once. Copy old from the file itself, without read's line numbers.",
+  parameters: schema({ path: { type: "string" }, old: { type: "string" }, new: { type: "string" } }, [
+    "path",
+    "old",
+    "new",
+  ]),
   readonly: false,
   async run(args, { dir }) {
     const path = await resolve(dir, str(args, "path"))
@@ -465,7 +558,8 @@ const edit: Tool = {
     if (!old) throw new Error("old must not be empty")
     const text = (await contents(path)).toString("utf8")
     const count = text.split(old).length - 1
-    if (count === 0) throw new Error(`old text not found in ${str(args, "path")}; read the file again and copy it exactly`)
+    if (count === 0)
+      throw new Error(`old text not found in ${str(args, "path")}; read the file again and copy it exactly`)
     if (count > 1) throw new Error(`old text occurs ${count} times in ${str(args, "path")}; include more context`)
     const at = text.indexOf(old)
     await writeFile(path, text.slice(0, at) + str(args, "new") + text.slice(at + old.length))
@@ -475,7 +569,8 @@ const edit: Tool = {
 
 const shell: Tool = {
   name: "shell",
-  description: "Run a shell command in the working directory, with no input: for building, testing and running things. It prints the exit status, then the output. To look at files, read, list and grep are faster. Long output keeps its start and end. Default timeout 120 seconds, at most 600.",
+  description:
+    "Run a shell command in the working directory, with no input: for building, testing and running things. It prints the exit status, then the output. To look at files, read, list and grep are faster. Long output keeps its start and end. Default timeout 120 seconds, at most 600.",
   parameters: schema(
     { command: { type: "string" }, timeout: { type: "integer", description: "Seconds before the command is stopped" } },
     ["command"],
@@ -489,7 +584,12 @@ const shell: Tool = {
     const run = sandbox.command(command)
     const seconds = Math.min(Math.max(num(args, "timeout") ?? 120, 1), 600)
     return new Promise((done) => {
-      const child = spawn(run.file, run.args, { cwd: dir, env: run.env, detached: true, stdio: ["ignore", "pipe", "pipe"] })
+      const child = spawn(run.file, run.args, {
+        cwd: dir,
+        env: run.env,
+        detached: true,
+        stdio: ["ignore", "pipe", "pipe"],
+      })
       const stdout = collector()
       const stderr = collector()
       child.stdout.on("data", (data: Buffer) => stdout.add(data))
@@ -610,7 +710,7 @@ async function files(base: string): Promise<string[]> {
 }
 
 /** Builds a test for a glob: `*`, `?`, `**` and `{a,b}`; without a slash it tests file names. */
-export function matcher(glob: string): (path: string) => boolean {
+function matcher(glob: string): (path: string) => boolean {
   let re = ""
   let depth = 0
   for (let i = 0; i < glob.length; i++) {

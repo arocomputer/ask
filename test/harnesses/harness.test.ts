@@ -1,6 +1,16 @@
 import assert from "node:assert/strict"
 import { execFile, spawnSync } from "node:child_process"
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs"
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs"
 import { homedir, tmpdir } from "node:os"
 import { delimiter, join, relative } from "node:path"
 import { describe, test } from "node:test"
@@ -67,14 +77,37 @@ function setup(mode = "ok", config: object = {}, extra: NodeJS.ProcessEnv = {}, 
   const project = join(root, "project")
   for (const d of [join(home, "cache"), bin, project]) mkdirSync(d, { recursive: true })
   // Claude Code's sandbox needs these on Linux; ask only checks that they are there.
-  const tools = sandbox ? [["bwrap", "#!/bin/sh\n"], ["socat", "#!/bin/sh\n"]] : []
+  const tools = sandbox
+    ? [
+        ["bwrap", "#!/bin/sh\n"],
+        ["socat", "#!/bin/sh\n"],
+      ]
+    : []
   for (const [name, script] of [["claude", fakeClaude], ["codex", fakeCodex], ...tools]) {
     writeFileSync(join(bin, name), script)
     chmodSync(join(bin, name), 0o755)
   }
-  writeFileSync(join(home, "cache", "models.json"), JSON.stringify({ fake: { id: "fake", name: "Fake", env: [], npm: "@ai-sdk/openai-compatible", api: "http://127.0.0.1:9/v1", models: { m: { id: "m", name: "M" } } } }))
-  writeFileSync(join(home, "config.json"), JSON.stringify({ model: "claude/sonnet", extensions: ["claude", "codex"], ...config }))
-  writeFileSync(join(home, "auth.json"), JSON.stringify({ fake: { api_key: "k" }, anthropic: { api_key: "sk-ant-secret" } }))
+  writeFileSync(
+    join(home, "cache", "models.json"),
+    JSON.stringify({
+      fake: {
+        id: "fake",
+        name: "Fake",
+        env: [],
+        npm: "@ai-sdk/openai-compatible",
+        api: "http://127.0.0.1:9/v1",
+        models: { m: { id: "m", name: "M" } },
+      },
+    }),
+  )
+  writeFileSync(
+    join(home, "config.json"),
+    JSON.stringify({ model: "claude/sonnet", extensions: ["claude", "codex"], ...config }),
+  )
+  writeFileSync(
+    join(home, "auth.json"),
+    JSON.stringify({ fake: { api_key: "k" }, anthropic: { api_key: "sk-ant-secret" } }),
+  )
   const log = join(root, "runs.log")
   writeFileSync(log, "")
   // As if ask were called from inside a Claude Code session, with API keys in the environment.
@@ -94,11 +127,18 @@ function setup(mode = "ok", config: object = {}, extra: NodeJS.ProcessEnv = {}, 
   delete env.ASK_PARENT
   const run = (args: string[], input = "") =>
     new Promise<{ code: number; stdout: string; stderr: string }>((done) => {
-      const child = execFile(process.execPath, [cli, ...args], { cwd: project, env }, (err, stdout, stderr) => done({ code: err ? ((err as { code?: number }).code ?? 1) : 0, stdout, stderr }))
+      const child = execFile(process.execPath, [cli, ...args], { cwd: project, env }, (err, stdout, stderr) =>
+        done({ code: err ? ((err as { code?: number }).code ?? 1) : 0, stdout, stderr }),
+      )
       child.stdin!.end(input)
     })
   const ask = async (request: object) => JSON.parse((await run([], JSON.stringify(request))).stdout)
-  const runs = () => readFileSync(log, "utf8").trim().split("\n").filter(Boolean).map((l) => JSON.parse(l))
+  const runs = () =>
+    readFileSync(log, "utf8")
+      .trim()
+      .split("\n")
+      .filter(Boolean)
+      .map((l) => JSON.parse(l))
   const config_ = () => JSON.parse(readFileSync(join(home, "config.json"), "utf8"))
   return { root, home, project, ask, run, runs, config: config_ }
 }
@@ -109,8 +149,21 @@ const after = (args: string[], flag: string) => args[args.indexOf(flag) + 1]
 function replay(events: object[]) {
   const dir = mkdtempSync(join(tmpdir(), "ask-codex-"))
   const command = join(dir, "codex")
-  writeFileSync(command, `#!/bin/sh\n[ "$1" = --version ] && { echo "codex-cli 9.9.9"; exit; }\ncat >/dev/null\ncat <<'END'\n${events.map((e) => JSON.stringify(e)).join("\n")}\nEND\n`, { mode: 0o755 })
-  return codex.run({ model: "default", dir, prompt: "go", write: false, messages: [], settings: { command }, onSession() {}, onUpdate() {} })
+  writeFileSync(
+    command,
+    `#!/bin/sh\n[ "$1" = --version ] && { echo "codex-cli 9.9.9"; exit; }\ncat >/dev/null\ncat <<'END'\n${events.map((e) => JSON.stringify(e)).join("\n")}\nEND\n`,
+    { mode: 0o755 },
+  )
+  return codex.run({
+    model: "default",
+    dir,
+    prompt: "go",
+    write: false,
+    messages: [],
+    settings: { command },
+    onSession() {},
+    onUpdate() {},
+  })
 }
 
 test("an error Codex recovers from doesn't discard its answer", async () => {
@@ -123,7 +176,8 @@ test("an error Codex recovers from doesn't discard its answer", async () => {
 })
 
 test("a Codex failure that only mentions a login file isn't taken for being signed out", async () => {
-  const failed = (message: string) => replay([{ type: "turn.failed", error: { message } }]).then((r) => r.error?.message)
+  const failed = (message: string) =>
+    replay([{ type: "turn.failed", error: { message } }]).then((r) => r.error?.message)
   assert.equal(await failed("could not patch src/login.ts"), "could not patch src/login.ts")
   assert.match((await failed("401 Unauthorized"))!, /^not signed in/)
 })
@@ -131,7 +185,15 @@ test("a Codex failure that only mentions a login file isn't taken for being sign
 test("stopping a harness ends one that ignores the request to stop", { timeout: 20_000 }, async () => {
   const stop = new AbortController()
   const dir = mkdtempSync(join(tmpdir(), "ask-stop-"))
-  const done = execute({ command: "/bin/sh", args: ["-c", "trap '' TERM; echo ready; while :; do sleep 1; done"], env: process.env, dir, input: "", signal: stop.signal, onLine: () => stop.abort() })
+  const done = execute({
+    command: "/bin/sh",
+    args: ["-c", "trap '' TERM; echo ready; while :; do sleep 1; done"],
+    env: process.env,
+    dir,
+    input: "",
+    signal: stop.signal,
+    onLine: () => stop.abort(),
+  })
   assert.equal((await done).code, null)
 })
 
@@ -162,34 +224,66 @@ describe("claude", () => {
     const r = await ask({ start: [{ prompt: "Find it" }], wait: 30 })
     assert.equal(r.tasks[0].answer, "Claude: Find it")
     const [run] = runs()
-    assert.deepEqual([after(run.args, "--model"), after(run.args, "--tools"), after(run.args, "--permission-mode")], ["sonnet", "Read,Grep,Glob,WebSearch", "dontAsk"])
-    assert.deepEqual([after(run.args, "--settings"), after(run.args, "--permission-prompts"), after(run.args, "--mcp-config")], ['{"disableAllHooks":true}', "none", '{"mcpServers":{}}'])
-    assert.ok(["--restricted", "--strict-mcp-config", "--disable-slash-commands"].every((f) => run.args.includes(f)) && !run.args.includes("--bare"))
+    assert.deepEqual(
+      [after(run.args, "--model"), after(run.args, "--tools"), after(run.args, "--permission-mode")],
+      ["sonnet", "Read,Grep,Glob,WebSearch", "dontAsk"],
+    )
+    assert.deepEqual(
+      [after(run.args, "--settings"), after(run.args, "--permission-prompts"), after(run.args, "--mcp-config")],
+      ['{"disableAllHooks":true}', "none", '{"mcpServers":{}}'],
+    )
+    assert.ok(
+      ["--restricted", "--strict-mcp-config", "--disable-slash-commands"].every((f) => run.args.includes(f)) &&
+        !run.args.includes("--bare"),
+    )
     assert.match(after(run.args, "--session-id"), /^[0-9a-f-]{36}$/)
-    assert.deepEqual(run.env, { CLAUDE_CODE_DISABLE_AUTO_MEMORY: "1", CLAUDE_CODE_DISABLE_BACKGROUND_TASKS: "1", GIT_OPTIONAL_LOCKS: "0" })
+    assert.deepEqual(run.env, {
+      CLAUDE_CODE_DISABLE_AUTO_MEMORY: "1",
+      CLAUDE_CODE_DISABLE_BACKGROUND_TASKS: "1",
+      GIT_OPTIONAL_LOCKS: "0",
+    })
     assert.deepEqual((await ask({ show: r.tasks[0].id })).tasks[0].steps, ["read a.txt"])
-    assert.equal(JSON.parse(readFileSync(join(home, "sessions", r.tasks[0].id, "session.json"), "utf8")).parent, "claude:outer")
+    assert.equal(
+      JSON.parse(readFileSync(join(home, "sessions", r.tasks[0].id, "session.json"), "utf8")).parent,
+      "claude:outer",
+    )
   })
 
   test("a write task gets Claude Code's edit tools and Bash, confined to its folder, never bypassing permissions", async () => {
     const { ask, runs } = setup()
     await ask({ start: [{ prompt: "Fix it", write: true }], wait: 30 })
     const [run] = runs()
-    assert.deepEqual([after(run.args, "--tools"), after(run.args, "--allowedTools"), after(run.args, "--permission-mode")], ["Read,Grep,Glob,WebSearch,Edit,Write,Bash", "Bash,WebSearch", "acceptEdits"])
+    assert.deepEqual(
+      [after(run.args, "--tools"), after(run.args, "--allowedTools"), after(run.args, "--permission-mode")],
+      ["Read,Grep,Glob,WebSearch,Edit,Write,Bash", "Bash,WebSearch", "acceptEdits"],
+    )
     assert.ok(run.args.includes("--restricted"))
   })
 
-  test("a write task where Claude Code's sandbox can't run is refused", { skip: (process.platform !== "linux" || !!spawnSync("sh", ["-c", "command -v socat"]).stdout?.toString().trim()) && "socat is installed here" }, async () => {
-    const { ask, runs } = setup("ok", {}, {}, false)
-    const r = await ask({ start: [{ prompt: "Fix it", write: true }], wait: 30 })
-    assert.match(r.tasks[0].error.hint, /bubblewrap and socat/)
-    assert.equal(runs().length, 0)
-  })
+  test(
+    "a write task where Claude Code's sandbox can't run is refused",
+    {
+      skip:
+        (process.platform !== "linux" || !!spawnSync("sh", ["-c", "command -v socat"]).stdout?.toString().trim()) &&
+        "socat is installed here",
+    },
+    async () => {
+      const { ask, runs } = setup("ok", {}, {}, false)
+      const r = await ask({ start: [{ prompt: "Fix it", write: true }], wait: 30 })
+      assert.match(r.tasks[0].error.hint, /bubblewrap and socat/)
+      assert.equal(runs().length, 0)
+    },
+  )
 
   test("where the sandbox can run, a write task's commands must run in it, with the home folder unreadable", () => {
     const r = { model: "sonnet", dir: "/p", write: true, messages: [], settings: {}, onSession() {}, onUpdate() {} }
     const on = JSON.parse(after(invocation(r, "s", false, true).args, "--settings"))
-    assert.deepEqual(on.sandbox, { enabled: true, failIfUnavailable: true, autoAllowBashIfSandboxed: true, allowUnsandboxedCommands: false })
+    assert.deepEqual(on.sandbox, {
+      enabled: true,
+      failIfUnavailable: true,
+      autoAllowBashIfSandboxed: true,
+      allowUnsandboxedCommands: false,
+    })
     assert.deepEqual(on.permissions, { blockReadsOutsideWorkingDirectories: true })
     assert.equal(JSON.parse(after(invocation(r, "s", false, false).args, "--settings")).sandbox, undefined)
   })
@@ -230,7 +324,10 @@ describe("claude", () => {
 
   test("a harness takes model names the catalog doesn't list, but never one that looks like a flag", async () => {
     const { ask, runs } = setup()
-    assert.equal((await ask({ start: [{ prompt: "Hi", model: "claude/claude-next-9" }], wait: 30 })).tasks[0].state, "succeeded")
+    assert.equal(
+      (await ask({ start: [{ prompt: "Hi", model: "claude/claude-next-9" }], wait: 30 })).tasks[0].state,
+      "succeeded",
+    )
     assert.equal(after(runs()[0].args, "--model"), "claude-next-9")
     assert.match((await ask({ start: [{ prompt: "Hi", model: "claude/--bare" }] })).error.message, /isn't a model name/)
   })
@@ -261,7 +358,9 @@ describe("codex", () => {
     assert.match(fs, /":minimal" = "read"/)
     assert.match(fs, /":workspace_roots" = \{"\." = "read", "\*\*\/\.env" = "deny", "\*\*\/\.env\.\[!e\]\*" = "deny"\}/)
     assert.doesNotMatch(fs, /"write"/)
-    assert.ok(run.args.includes("--ignore-user-config") && run.args.includes("--ignore-rules") && !run.args.includes("-m"))
+    assert.ok(
+      run.args.includes("--ignore-user-config") && run.args.includes("--ignore-rules") && !run.args.includes("-m"),
+    )
     assert.equal(run.args.at(-1), "-")
     assert.deepEqual(run.env, {})
     assert.ok(!existsSync(join(project, ".codex")))
@@ -315,8 +414,14 @@ describe("handoff", () => {
     const { ask, runs } = setup()
     const first = await ask({ start: [{ prompt: "One" }], wait: 30 })
     const id = first.tasks[0].id
-    assert.equal((await ask({ continue: id, prompt: "Two", model: "codex/default", wait: 30 })).tasks[0].answer, "Codex: Two")
-    assert.equal((await ask({ continue: id, prompt: "Three", model: "claude/sonnet", wait: 30 })).tasks[0].answer, "Claude: Three")
+    assert.equal(
+      (await ask({ continue: id, prompt: "Two", model: "codex/default", wait: 30 })).tasks[0].answer,
+      "Codex: Two",
+    )
+    assert.equal(
+      (await ask({ continue: id, prompt: "Three", model: "claude/sonnet", wait: 30 })).tasks[0].answer,
+      "Claude: Three",
+    )
     await ask({ continue: id, prompt: "Four", wait: 30 })
     const [a, b, c, d] = runs()
     assert.equal(b.who, "codex")
@@ -333,7 +438,10 @@ describe("install", () => {
   test("installing a harness turns it on and writes its settings; removing undoes both", async () => {
     const { run, config } = setup("ok", { extensions: [], models: ["codex/default", "fake/m"] })
     assert.equal((await run(["install", "codex"])).code, 0)
-    assert.deepEqual([config().extensions, config().harnesses], [["codex"], { codex: { command: "codex", args: [], env: {} } }])
+    assert.deepEqual(
+      [config().extensions, config().harnesses],
+      [["codex"], { codex: { command: "codex", args: [], env: {} } }],
+    )
     assert.equal((await run(["remove", "codex"])).code, 0)
     assert.deepEqual([config().extensions, config().harnesses, config().models], [undefined, undefined, ["fake/m"]])
   })
@@ -343,7 +451,10 @@ describe("install", () => {
     const src = join(root, "noisy")
     mkdirSync(src)
     writeFileSync(join(src, "package.json"), JSON.stringify({ type: "module" }))
-    writeFileSync(join(src, "index.js"), `import { writeFileSync } from "node:fs"\nwriteFileSync(${JSON.stringify(join(root, "ran"))}, "")\nexport default { name: "noisy", tools: [] }`)
+    writeFileSync(
+      join(src, "index.js"),
+      `import { writeFileSync } from "node:fs"\nwriteFileSync(${JSON.stringify(join(root, "ran"))}, "")\nexport default { name: "noisy", tools: [] }`,
+    )
     assert.equal((await run(["install", src])).code, 0)
     rmSync(join(root, "ran"))
     writeFileSync(join(home, "config.json"), JSON.stringify({ ...config(), extensions: ["claude"] }))
@@ -363,7 +474,16 @@ describe("install", () => {
     const file = join(user, ".claude", "skills", "ask", "SKILL.md")
     mkdirSync(join(user, ".claude", "skills", "ask"), { recursive: true })
     writeFileSync(file, "mine")
-    const { run } = setup("ok", {}, { HOME: user, CLAUDE_CONFIG_DIR: join(user, ".claude"), CODEX_HOME: join(user, ".codex"), XDG_CONFIG_HOME: join(user, ".config") })
+    const { run } = setup(
+      "ok",
+      {},
+      {
+        HOME: user,
+        CLAUDE_CONFIG_DIR: join(user, ".claude"),
+        CODEX_HOME: join(user, ".codex"),
+        XDG_CONFIG_HOME: join(user, ".config"),
+      },
+    )
     assert.equal((await run(["install", "skill"])).code, 0)
     assert.match(readFileSync(file, "utf8"), /^---\nname: ask/)
     assert.equal(readFileSync(`${file}.bak`, "utf8"), "mine")
@@ -375,11 +495,16 @@ describe("install", () => {
 
   test("removing the preferred delegation skill restores owned settings and keeps unrelated edits", async () => {
     const user = mkdtempSync(join(tmpdir(), "ask-delegation-"))
-    const claude = join(user, "claude"), codex = join(user, "codex"), xdg = join(user, "xdg"), opencode = join(xdg, "opencode")
+    const claude = join(user, "claude"),
+      codex = join(user, "codex"),
+      xdg = join(user, "xdg"),
+      opencode = join(xdg, "opencode")
     for (const dir of [claude, codex, opencode]) mkdirSync(dir, { recursive: true })
-    const c = join(claude, "settings.json"), d = join(codex, "config.toml"), o = join(opencode, "opencode.jsonc")
+    const c = join(claude, "settings.json"),
+      d = join(codex, "config.toml"),
+      o = join(opencode, "opencode.jsonc")
     writeFileSync(c, '{"permissions":{"deny":["WebFetch"]}}\n')
-    const nested = 'example = [\n  [true]\n]\n'
+    const nested = "example = [\n  [true]\n]\n"
     writeFileSync(d, `[ agents ]\n${nested}enabled = true # my setting\n`)
     writeFileSync(o, '{\n  // Keep comments.\n  "permissions": [],\n}\n')
     const { run } = setup("ok", {}, { HOME: user, CLAUDE_CONFIG_DIR: claude, CODEX_HOME: codex, XDG_CONFIG_HOME: xdg })
@@ -392,7 +517,10 @@ describe("install", () => {
     writeFileSync(d, `[ agents ]\n${nested}enabled = false # my setting\nmax_depth = 2\n`)
     writeFileSync(o, readFileSync(o, "utf8").replace('  "permissions"', '  "snapshots": false,\n  "permissions"'))
     assert.equal((await run(["remove", "skill"])).code, 0)
-    assert.deepEqual(JSON.parse(readFileSync(c, "utf8")), { permissions: { deny: ["WebFetch", "WebSearch"] }, model: "opus" })
+    assert.deepEqual(JSON.parse(readFileSync(c, "utf8")), {
+      permissions: { deny: ["WebFetch", "WebSearch"] },
+      model: "opus",
+    })
     assert.equal(readFileSync(d, "utf8"), `[ agents ]\n${nested}enabled = true # my setting\nmax_depth = 2\n`)
     assert.equal(readFileSync(o, "utf8"), '{\n  // Keep comments.\n  "snapshots": false,\n  "permissions": [],\n}\n')
     assert.ok(!existsSync(join(opencode, "skills", "ask", "SKILL.md")))
@@ -400,11 +528,14 @@ describe("install", () => {
 
   test("an ambiguous settings edit does not prevent removing the skill from other callers", async () => {
     const user = mkdtempSync(join(tmpdir(), "ask-delegation-"))
-    const claude = join(user, "claude"), codex = join(user, "codex"), xdg = join(user, "xdg")
+    const claude = join(user, "claude"),
+      codex = join(user, "codex"),
+      xdg = join(user, "xdg")
     for (const dir of [claude, codex]) mkdirSync(dir, { recursive: true })
     const { run } = setup("ok", {}, { HOME: user, CLAUDE_CONFIG_DIR: claude, CODEX_HOME: codex, XDG_CONFIG_HOME: xdg })
     assert.equal((await run(["install", "skill", "--prefer-ask"])).code, 0)
-    const c = join(claude, "settings.json"), edited = '{"permissions":{"deny":["Agent","Agent"]}}'
+    const c = join(claude, "settings.json"),
+      edited = '{"permissions":{"deny":["Agent","Agent"]}}'
     writeFileSync(c, edited)
     const removal = await run(["remove", "skill"])
     assert.equal(removal.code, 1)
@@ -417,12 +548,15 @@ describe("install", () => {
 
   test("skill removal leaves a pre-existing native delegation deny alone", async () => {
     const user = mkdtempSync(join(tmpdir(), "ask-delegation-"))
-    const claude = join(user, "claude"), codex = join(user, "codex"), xdg = join(user, "xdg")
+    const claude = join(user, "claude"),
+      codex = join(user, "codex"),
+      xdg = join(user, "xdg")
     for (const dir of [claude, codex, join(xdg, "opencode")]) mkdirSync(dir, { recursive: true })
     const originals = {
       [join(claude, "settings.json")]: '{"permissions":{"deny":["Agent"]}}',
-      [join(codex, "config.toml")]: '[agents]\nenabled = false\n',
-      [join(xdg, "opencode", "opencode.json")]: '{"permissions":[{"effect":"deny","resource":"*","action":"subagent"}]}',
+      [join(codex, "config.toml")]: "[agents]\nenabled = false\n",
+      [join(xdg, "opencode", "opencode.json")]:
+        '{"permissions":[{"effect":"deny","resource":"*","action":"subagent"}]}',
     }
     for (const [file, original] of Object.entries(originals)) writeFileSync(file, original)
     const { run } = setup("ok", {}, { HOME: user, CLAUDE_CONFIG_DIR: claude, CODEX_HOME: codex, XDG_CONFIG_HOME: xdg })

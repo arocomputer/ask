@@ -84,7 +84,10 @@ describe("git", () => {
     const dir = repo()
     const marker = join(dir, "filter-ran")
     execFileSync("git", ["config", "filter.probe.smudge", `touch '${marker}'; cat`], { cwd: dir })
-    assert.throws(() => worktree(dir, "filtered", mkdtempSync(join(tmpdir(), "ask-wt-"))), /external Git checkout filters/)
+    assert.throws(
+      () => worktree(dir, "filtered", mkdtempSync(join(tmpdir(), "ask-wt-"))),
+      /external Git checkout filters/,
+    )
     assert.equal(existsSync(marker), false)
   })
 

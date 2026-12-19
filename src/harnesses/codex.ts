@@ -17,7 +17,20 @@ import { spawnSync } from "node:child_process"
 import { existsSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { dirname, join } from "node:path"
-import { before, carryOn, environment, execute, failure, home, locate, tidy, type Harness, type Outcome, type Run, type Settings } from "./harness.ts"
+import {
+  before,
+  carryOn,
+  environment,
+  execute,
+  failure,
+  home,
+  locate,
+  tidy,
+  type Harness,
+  type Outcome,
+  type Run,
+  type Settings,
+} from "./harness.ts"
 import type { Message, Usage } from "../providers/client.ts"
 import { gitDir, toolchains as onPath } from "../sandbox/policy.ts"
 import { framing } from "../agent/system.ts"
@@ -31,12 +44,19 @@ const markers = /^CODEX_(THREAD_ID|SESSION_ID|TOOL_CALL_ID|CI|SANDBOX\w*|VERSION
 
 /** The Codex to run: config's command (a path, or a name on PATH), else `codex` where its installers put it. */
 export function command(settings: Settings): string | undefined {
-  return locate(settings.command ?? "codex", [join(home, ".local", "bin"), "/opt/homebrew/bin", "/usr/local/bin", join(home, ".npm-global", "bin")])
+  return locate(settings.command ?? "codex", [
+    join(home, ".local", "bin"),
+    "/opt/homebrew/bin",
+    "/usr/local/bin",
+    join(home, ".npm-global", "bin"),
+  ])
 }
 
 /** Codex's version, as numbers, or undefined when it can't be read. */
 function version(cli: string): number[] | undefined {
-  const m = /(\d+)\.(\d+)\.(\d+)/.exec(spawnSync(cli, ["--version"], { encoding: "utf8", timeout: 15_000 }).stdout ?? "")
+  const m = /(\d+)\.(\d+)\.(\d+)/.exec(
+    spawnSync(cli, ["--version"], { encoding: "utf8", timeout: 15_000 }).stdout ?? "",
+  )
   return m ? m.slice(1).map(Number) : undefined
 }
 
@@ -55,15 +75,31 @@ export function toolchains(cli: string, path?: string): string[] {
 export function filesystem(r: Run, readable: string[]): string {
   const rules: [string, string][] = [[":minimal", '"read"'], ...readable.map((d): [string, string] => [d, '"read"'])]
   // Environment files hold real secrets; their examples (.env.example) stay readable.
-  rules.push([":workspace_roots", `{"." = "${r.write ? "write" : "read"}", "**/.env" = "deny", "**/.env.[!e]*" = "deny"}`], ["glob_scan_max_depth", "6"])
+  rules.push(
+    [":workspace_roots", `{"." = "${r.write ? "write" : "read"}", "**/.env" = "deny", "**/.env.[!e]*" = "deny"}`],
+    ["glob_scan_max_depth", "6"],
+  )
   if (r.write) rules.push([":tmpdir", '"write"'], [":slash_tmp", '"write"'])
   return `{${rules.map(([k, v]) => `${JSON.stringify(k)} = ${v}`).join(", ")}}`
 }
 
 /** The arguments for one run; the prompt comes on stdin. */
 export function invocation(r: Run, readable: string[], schemaFile?: string): string[] {
-  const instructions = framing() + (r.sandbox === false && !r.write ? "\nThis is a read-only task. Do not modify files or run commands with side effects, even though OS confinement is disabled." : "")
-  const common = ["--json", "--skip-git-repo-check", "--ignore-user-config", "--ignore-rules", "-c", 'approval_policy="never"', "-c", `developer_instructions=${JSON.stringify(instructions)}`]
+  const instructions =
+    framing() +
+    (r.sandbox === false && !r.write
+      ? "\nThis is a read-only task. Do not modify files or run commands with side effects, even though OS confinement is disabled."
+      : "")
+  const common = [
+    "--json",
+    "--skip-git-repo-check",
+    "--ignore-user-config",
+    "--ignore-rules",
+    "-c",
+    'approval_policy="never"',
+    "-c",
+    `developer_instructions=${JSON.stringify(instructions)}`,
+  ]
   if (r.sandbox === false) common.push("--sandbox", "danger-full-access")
   else common.push("-c", 'default_permissions="ask"', "-c", `permissions.ask.filesystem=${filesystem(r, readable)}`)
   common.push("-c", 'web_search="cached"')
@@ -98,15 +134,22 @@ const codex: Harness = {
     if (!recent(v)) return { ready: false, detail: `Codex ${shown} is too old for ask`, fix: tooOld }
     const s = spawnSync(cli, ["login", "status"], { encoding: "utf8", timeout: 15_000 })
     const said = `${s.stdout ?? ""}${s.stderr ?? ""}`.trim().split("\n")[0]
-    if (s.status === 0 && /logged in/i.test(said)) return { ready: true, detail: `Codex ${shown}: ${said.charAt(0).toLowerCase()}${said.slice(1)}` }
+    if (s.status === 0 && /logged in/i.test(said))
+      return { ready: true, detail: `Codex ${shown}: ${said.charAt(0).toLowerCase()}${said.slice(1)}` }
     return { ready: false, detail: `Codex ${shown} isn't signed in`, fix: "run codex login" }
   },
   async run(r) {
-    const messages: Message[] = [...r.messages, ...(r.prompt === undefined ? [] : [{ role: "user" as const, text: r.prompt }])]
+    const messages: Message[] = [
+      ...r.messages,
+      ...(r.prompt === undefined ? [] : [{ role: "user" as const, text: r.prompt }]),
+    ]
     const usage: Usage = { input: 0, output: 0, cached: 0 }
     const end = (o: Partial<Outcome>, steps = 0): Outcome => ({ ...o, messages, usage, steps })
     const cli = command(r.settings)
-    if (!cli) return end({ error: { message: "Codex isn't installed", hint: `install it (${install}), sign in, then try again` } })
+    if (!cli)
+      return end({
+        error: { message: "Codex isn't installed", hint: `install it (${install}), sign in, then try again` },
+      })
     // Older versions ignore the permission profile without saying so, so they don't run at all.
     if (!recent(version(cli))) return end({ error: { message: "this Codex is too old for ask", hint: tooOld } })
     const readable = [...toolchains(cli), ...[gitDir(r.dir)].filter((d): d is string => !!d)]
@@ -156,10 +199,22 @@ const codex: Harness = {
               r.onUpdate(messages, usage)
             } else if (i.type === "command_execution") {
               const out = String(i.aggregated_output ?? "").slice(0, 4000)
-              step("shell", { command: bare(String(i.command ?? "")) }, i.exit_code ? `error: exit ${i.exit_code}\n${out}` : out, id)
+              step(
+                "shell",
+                { command: bare(String(i.command ?? "")) },
+                i.exit_code ? `error: exit ${i.exit_code}\n${out}` : out,
+                id,
+              )
             } else if (i.type === "file_change") {
-              for (const c of i.changes ?? []) step(c.kind === "add" ? "write" : "edit", { path: c.path }, String(c.kind ?? "changed"), `${id}-${c.path}`)
-            } else if (i.type === "mcp_tool_call") step(String(i.tool ?? "tool"), i.arguments ?? {}, String(i.status ?? ""), id)
+              for (const c of i.changes ?? [])
+                step(
+                  c.kind === "add" ? "write" : "edit",
+                  { path: c.path },
+                  String(c.kind ?? "changed"),
+                  `${id}-${c.path}`,
+                )
+            } else if (i.type === "mcp_tool_call")
+              step(String(i.tool ?? "tool"), i.arguments ?? {}, String(i.status ?? ""), id)
             else if (i.type === "web_search") step("search", { query: i.query ?? i.action?.query }, "", id)
           }
         },
@@ -167,8 +222,23 @@ const codex: Harness = {
       if (r.signal?.aborted) return end({ error: { message: "stopped" } }, steps)
       const signedOut = /not (logged|signed) in|codex login|unauthorized|\b401\b/i
       if (failed) return end({ error: failure(failed, signedOut, signIn) }, steps)
-      if (done.code !== 0 && !answer) return end({ error: failure(done.stderr.trim().split("\n").pop() || `Codex exited with status ${done.code}`, signedOut, signIn) }, steps)
-      return end(answer.trim() ? { answer: answer.trim() } : { error: { message: "Codex gave no answer", hint: "continue the session to ask again" } }, steps)
+      if (done.code !== 0 && !answer)
+        return end(
+          {
+            error: failure(
+              done.stderr.trim().split("\n").pop() || `Codex exited with status ${done.code}`,
+              signedOut,
+              signIn,
+            ),
+          },
+          steps,
+        )
+      return end(
+        answer.trim()
+          ? { answer: answer.trim() }
+          : { error: { message: "Codex gave no answer", hint: "continue the session to ask again" } },
+        steps,
+      )
     } finally {
       tidy(r.dir, earlier)
       if (scratch) rmSync(scratch, { recursive: true, force: true })

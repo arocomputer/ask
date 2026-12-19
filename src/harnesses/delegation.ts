@@ -24,7 +24,9 @@ function save(file: string, text: string, original: ReturnType<typeof config>) {
     if (original) chmodSync(tmp, original.mode)
     if (config(file)?.text !== original?.text) throw new Error(`${file} changed during setup; try again`)
     renameSync(tmp, file)
-  } finally { rmSync(tmp, { force: true }) }
+  } finally {
+    rmSync(tmp, { force: true })
+  }
 }
 
 const digest = (source: string) => createHash("sha256").update(source).digest("hex")
@@ -36,14 +38,23 @@ type Container = { open: Token; entries: Entry[]; fields: Map<string, Entry> }
 /** Find JSON/JSONC container spans, treating comments and trailing commas as trivia. */
 function containers(source: string, jsonc: boolean): Container {
   const tokens: Token[] = []
-  for (const m of source.matchAll(/"(?:\\[\s\S]|[^"\\])*"|\/\/[^\r\n]*|\/\*[\s\S]*?\*\/|[{}[\]:,]|[^\s"/{}[\]:,]+|\S/g)) {
+  for (const m of source.matchAll(
+    /"(?:\\[\s\S]|[^"\\])*"|\/\/[^\r\n]*|\/\*[\s\S]*?\*\/|[{}[\]:,]|[^\s"/{}[\]:,]+|\S/g,
+  )) {
     if (jsonc && (m[0].startsWith("//") || m[0].startsWith("/*"))) continue
     tokens.push({ text: m[0], at: m.index, end: m.index + m[0].length })
   }
   // JSON.parse does syntax validation before we inspect spans or write an edit.
   try {
-    JSON.parse(tokens.filter((t, i) => !jsonc || t.text !== "," || !/^[\]}]$/.test(tokens[i + 1]?.text ?? "")).map((t) => t.text).join(" "))
-  } catch { throw new Error("caller settings are not valid JSON") }
+    JSON.parse(
+      tokens
+        .filter((t, i) => !jsonc || t.text !== "," || !/^[\]}]$/.test(tokens[i + 1]?.text ?? ""))
+        .map((t) => t.text)
+        .join(" "),
+    )
+  } catch {
+    throw new Error("caller settings are not valid JSON")
+  }
   let i = 0
   function read(): Container | undefined {
     const open = tokens[i++]
@@ -53,7 +64,7 @@ function containers(source: string, jsonc: boolean): Container {
     const end = open.text === "{" ? "}" : "]"
     while (tokens[i].text !== end) {
       const first = tokens[i]
-      const key = open.text === "{" ? JSON.parse(first.text) as string : undefined
+      const key = open.text === "{" ? (JSON.parse(first.text) as string) : undefined
       if (key !== undefined) i += 2
       const value = read()
       const item: Entry = { first, last: tokens[i - 1], value, comma: tokens[i].text === "," ? tokens[i++] : undefined }
@@ -89,7 +100,7 @@ function jsonEdit(source: string, caller: "claude" | "opencode"): Edit | undefin
     const deny = permissions.fields.get("deny")?.value
     if (!permissions.fields.has("deny")) return append(permissions, '"deny":["Agent"]')
     if (deny?.open.text === "[") {
-      if (deny.entries.some((item) => ["\"Agent\"", "\"Task\""].includes(item.first.text))) return
+      if (deny.entries.some((item) => ['"Agent"', '"Task"'].includes(item.first.text))) return
       return append(deny, '"Agent"')
     }
   }
@@ -99,9 +110,10 @@ function jsonEdit(source: string, caller: "claude" | "opencode"): Edit | undefin
       if (denyRule(item)) return
       const action = item.value?.fields.get("action")?.last.text
       if (!action?.startsWith('"')) break
-      const pattern = (JSON.parse(action) as string).split(/([*?])/).map((part) =>
-        part === "*" ? ".*" : part === "?" ? "." : part.replace(/[\\^$.*+?()[\]{}|]/g, "\\$&"),
-      ).join("")
+      const pattern = (JSON.parse(action) as string)
+        .split(/([*?])/)
+        .map((part) => (part === "*" ? ".*" : part === "?" ? "." : part.replace(/[\\^$.*+?()[\]{}|]/g, "\\$&")))
+        .join("")
       if (new RegExp(`^${pattern}$`).test("subagent")) break
     }
     return append(permissions, rule)
@@ -112,8 +124,12 @@ function jsonEdit(source: string, caller: "claude" | "opencode"): Edit | undefin
 /** Recognize exactly the OpenCode permission ask adds. */
 function denyRule(entry?: Entry): boolean {
   const fields = entry?.value?.fields
-  return fields?.size === 3 && fields.get("action")?.last.text === '"subagent"'
-    && fields.get("resource")?.last.text === '"*"' && fields.get("effect")?.last.text === '"deny"'
+  return (
+    fields?.size === 3 &&
+    fields.get("action")?.last.text === '"subagent"' &&
+    fields.get("resource")?.last.text === '"*"' &&
+    fields.get("effect")?.last.text === '"deny"'
+  )
 }
 
 /** Remove one JSON item including one separator, leaving comments and other items alone. */
@@ -138,8 +154,12 @@ function undoJSON(source: string, caller: "claude" | "opencode", patch: Edit): s
   const items = array.entries.filter(caller === "claude" ? (item) => item.first.text === '"Agent"' : denyRule)
   if (!items.length) return source
   if (items.length !== 1) return
-  if (array.entries.length === 1 && patch.after.includes('"permissions"') &&
-      (caller === "opencode" || permissions.value.fields.size === 1)) return drop(source, root, permissions)
+  if (
+    array.entries.length === 1 &&
+    patch.after.includes('"permissions"') &&
+    (caller === "opencode" || permissions.value.fields.size === 1)
+  )
+    return drop(source, root, permissions)
   if (caller === "claude" && deny && array.entries.length === 1 && patch.after.includes('"deny"'))
     return drop(source, permissions.value, deny)
   return drop(source, array, items[0])
@@ -147,12 +167,16 @@ function undoJSON(source: string, caller: "claude" | "opencode", patch: Edit): s
 
 /** Find the agents table while skipping nested arrays and inline values on earlier lines. */
 function agentsTable(source: string): { start: number; at: number; body: string } | undefined {
-  if (/"""|'''|^\s*(?:(?:["']agents["']|agents)\s*[.=]|\[\[\s*agents\s*\]|(?:["']multi_agent_v2["']|multi_agent_v2)\s*=\s*true)/m.test(source))
+  if (
+    /"""|'''|^\s*(?:(?:["']agents["']|agents)\s*[.=]|\[\[\s*agents\s*\]|(?:["']multi_agent_v2["']|multi_agent_v2)\s*=\s*true)/m.test(
+      source,
+    )
+  )
     throw new Error("Codex config layout is not supported; set agents.enabled = false manually")
   let agents: { start: number; at: number; end: number } | undefined
   let depth = 0
   for (const line of source.matchAll(/[^\r\n]+/g)) {
-    const raw = line[0].replace(/"(?:\\.|[^"\\])*"|'[^']*'|#.*$/g, (m) => m.startsWith("#") ? "" : "@").trim()
+    const raw = line[0].replace(/"(?:\\.|[^"\\])*"|'[^']*'|#.*$/g, (m) => (m.startsWith("#") ? "" : "@")).trim()
     if (!depth && /^\[\[?.*\]\]?$/.test(raw)) {
       const exact = /^[ \t]*\[[ \t]*(?:agents|"agents"|'agents')[ \t]*\][ \t]*(?:#.*)?$/.test(line[0])
       if (agents && agents.end === source.length) agents.end = line.index
@@ -177,7 +201,8 @@ function codexEdit(source: string): Edit | undefined {
   const nl = source.includes("\r\n") ? "\r\n" : "\n"
   if (!table) return { at: source.length, before: "", after: `${source ? nl : ""}[agents]${nl}enabled = false${nl}` }
   const { at, body } = table
-  if ([...body.matchAll(/^[ \t]*(?:enabled|["']enabled["'])\s*=/gm)].length > 1) throw new Error("Codex config has multiple agents.enabled values")
+  if ([...body.matchAll(/^[ \t]*(?:enabled|["']enabled["'])\s*=/gm)].length > 1)
+    throw new Error("Codex config has multiple agents.enabled values")
   const enabled = /^[ \t]*enabled[ \t]*=[ \t]*(true|false)[ \t]*(?:#[^\r\n]*)?$/m.exec(body)
   if (enabled?.[1] === "false") return
   if (enabled) return { at: at + enabled.index + enabled[0].indexOf("true"), before: "true", after: "false" }
@@ -215,18 +240,30 @@ function readReceipt(receipt: string) {
   if (!old) return
   try {
     const saved = JSON.parse(old.text) as Receipt
-    if (!["claude", "codex", "opencode"].includes(saved.caller) || typeof saved.file !== "string" ||
-        typeof saved.installed !== "string" || !Number.isSafeInteger(saved.edit?.at) || saved.edit.at < 0 ||
-        typeof saved.edit.before !== "string" || typeof saved.edit.after !== "string") throw new Error()
+    if (
+      !["claude", "codex", "opencode"].includes(saved.caller) ||
+      typeof saved.file !== "string" ||
+      typeof saved.installed !== "string" ||
+      !Number.isSafeInteger(saved.edit?.at) ||
+      saved.edit.at < 0 ||
+      typeof saved.edit.before !== "string" ||
+      typeof saved.edit.after !== "string"
+    )
+      throw new Error()
     return saved
-  } catch { throw new Error(`cannot read the delegation receipt at ${receipt}; restore caller settings manually before removing it`) }
+  } catch {
+    throw new Error(
+      `cannot read the delegation receipt at ${receipt}; restore caller settings manually before removing it`,
+    )
+  }
 }
 
 /** Disable native delegation if needed and record only the change ask made. */
 export function prefer(caller: Caller, file: string, receipt: string): boolean {
   const owned = readReceipt(receipt)
   if (owned) {
-    if (owned.file !== file) throw new Error(`ask already manages delegation in ${owned.file}; run ask remove skill before changing profiles`)
+    if (owned.file !== file)
+      throw new Error(`ask already manages delegation in ${owned.file}; run ask remove skill before changing profiles`)
     return false
   }
   const original = config(file)
@@ -234,9 +271,16 @@ export function prefer(caller: Caller, file: string, receipt: string): boolean {
   const patch = caller === "codex" ? codexEdit(source) : jsonEdit(source, caller)
   if (!patch) return false
   const next = source.slice(0, patch.at) + patch.after + source.slice(patch.at + patch.before.length)
-  writeJSON(receipt, { caller, file, original: original && digest(original.text), installed: digest(next), edit: patch } satisfies Receipt)
-  try { save(file, next, original) }
-  catch (e) {
+  writeJSON(receipt, {
+    caller,
+    file,
+    original: original && digest(original.text),
+    installed: digest(next),
+    edit: patch,
+  } satisfies Receipt)
+  try {
+    save(file, next, original)
+  } catch (e) {
     rmSync(receipt, { force: true })
     throw e
   }
@@ -250,9 +294,12 @@ export function restore(receipt: string): string | undefined {
   const { caller, file, installed, edit: patch } = saved
   const original = config(file)
   if (original && digest(original.text) !== saved.original) {
-    const next = digest(original.text) === installed
-      ? original.text.slice(0, patch.at) + patch.before + original.text.slice(patch.at + patch.after.length)
-      : caller === "codex" ? undoCodex(original.text, patch) : undoJSON(original.text, caller, patch)
+    const next =
+      digest(original.text) === installed
+        ? original.text.slice(0, patch.at) + patch.before + original.text.slice(patch.at + patch.after.length)
+        : caller === "codex"
+          ? undoCodex(original.text, patch)
+          : undoJSON(original.text, caller, patch)
     if (next === undefined)
       throw new Error(`${file} was edited; remove only ask's native delegation setting manually (receipt: ${receipt})`)
     if (next !== original.text && !saved.original && (!next.trim() || next.trim() === "{}")) {

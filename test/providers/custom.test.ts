@@ -5,7 +5,12 @@ import { find } from "../../src/providers/catalog.ts"
 
 describe("custom endpoints", () => {
   test("creates a valid chat-completions catalog entry from manually supplied models", () => {
-    const custom = entry({ id: "custom-local", name: "Local", baseURL: "http://localhost:11434/v1", models: ["qwen3", "org/model"] })
+    const custom = entry({
+      id: "custom-local",
+      name: "Local",
+      baseURL: "http://localhost:11434/v1",
+      models: ["qwen3", "org/model"],
+    })
     assert.equal(find(custom, "custom-local/qwen3").protocol, "chat")
     assert.equal(find(custom, "custom-local/org/model").baseURL, "http://localhost:11434/v1")
     assert.equal(id("Mistrál Lab"), "custom-mistral-lab")

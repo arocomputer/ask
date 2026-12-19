@@ -1,5 +1,6 @@
 import assert from "node:assert/strict"
-import { readdirSync, readFileSync } from "node:fs"
+import { execFileSync } from "node:child_process"
+import { existsSync, readdirSync, readFileSync } from "node:fs"
 import { dirname, join, relative } from "node:path"
 import { describe, test } from "node:test"
 
@@ -27,9 +28,7 @@ describe("rules", () => {
           (s) =>
             !s.startsWith("node:") &&
             !s.startsWith(".") &&
-            !(
-              name.startsWith("src/providers/") && ["@arocomputer/ai", "@arocomputer/ai/chatgpt"].includes(s)
-            ),
+            !(name.startsWith("src/providers/") && ["@arocomputer/ai", "@arocomputer/ai/chatgpt"].includes(s)),
         )
         .map((s) => `${name}: ${s}`),
     )
@@ -37,9 +36,7 @@ describe("rules", () => {
   })
 
   test("the engine names no coding agent but the two harnesses it ships", () => {
-    const others = files
-      .filter(({ text }) => /\b(Cursor|Copilot|Aider|Gemini CLI)\b/.test(text))
-      .map((f) => f.name)
+    const others = files.filter(({ text }) => /\b(Cursor|Copilot|Aider|Gemini CLI)\b/.test(text)).map((f) => f.name)
     assert.deepEqual(others, [])
   })
 
@@ -49,9 +46,7 @@ describe("rules", () => {
       "src/harnesses/codex.ts": /--ignore-user-config|--skip-git-repo-check|approval_policy/,
     }
     const stray = Object.entries(flags).flatMap(([own, re]) =>
-      files
-        .filter(({ name, text }) => name !== own && re.test(text))
-        .map((f) => `${f.name} has ${own}'s flags`),
+      files.filter(({ name, text }) => name !== own && re.test(text)).map((f) => `${f.name} has ${own}'s flags`),
     )
     assert.deepEqual(stray, [])
   })
@@ -72,10 +67,24 @@ describe("rules", () => {
     assert.deepEqual(upward, [])
   })
 
+  test("every link between the Markdown files points at a file", () => {
+    const pages = execFileSync("git", ["ls-files", "-co", "--exclude-standard", "*.md"], {
+      cwd: root,
+      encoding: "utf8",
+    })
+    const broken = pages
+      .split("\n")
+      .filter((page) => page && existsSync(join(root, page)))
+      .flatMap((page) =>
+        [...readFileSync(join(root, page), "utf8").matchAll(/\]\((?![a-z]+:|#)([^)#\s]+)[^)]*\)/g)]
+          .filter((m) => !existsSync(join(root, dirname(page), m[1])))
+          .map((m) => `${page} links to ${m[1]}`),
+      )
+    assert.deepEqual(broken, [])
+  })
+
   test("every module says what it is for", () => {
-    const silent = files
-      .filter(({ text }) => !text.replace(/^#!.*\n/, "").startsWith("//"))
-      .map((f) => f.name)
+    const silent = files.filter(({ text }) => !text.replace(/^#!.*\n/, "").startsWith("//")).map((f) => f.name)
     assert.deepEqual(silent, [])
   })
 })

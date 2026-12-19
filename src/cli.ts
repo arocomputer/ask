@@ -24,8 +24,16 @@ import * as show from "./commands/show.ts"
 import * as toolsCommand from "./commands/tools.ts"
 import { Usage, type Command } from "./commands/command.ts"
 
-
-const commands: Record<string, Command> = Object.assign(Object.create(null), { settings, doctor, models, sessions, show, tools: toolsCommand, install, remove })
+const commands: Record<string, Command> = Object.assign(Object.create(null), {
+  settings,
+  doctor,
+  models,
+  sessions,
+  show,
+  tools: toolsCommand,
+  install,
+  remove,
+})
 
 const environment = `ask reads these environment variables.
 
@@ -51,15 +59,25 @@ const topics: Record<string, [string, string]> = Object.assign(Object.create(nul
 function columns(rows: [string, string][]): string {
   const room = Math.max(10, (process.stdout.columns || 80) - 1)
   const w = Math.max(...rows.map(([a]) => a.length))
-  return rows.map(([a, b]) => room < 60
-    ? `  ${a}\n${wrap(b, room - 4).map((l) => "    " + l).join("\n")}`
-    : `  ${a.padEnd(w)}  ${wrap(b, room - w - 4).join("\n" + " ".repeat(w + 4))}`).join("\n")
+  return rows
+    .map(([a, b]) =>
+      room < 60
+        ? `  ${a}\n${wrap(b, room - 4)
+            .map((l) => "    " + l)
+            .join("\n")}`
+        : `  ${a.padEnd(w)}  ${wrap(b, room - w - 4).join("\n" + " ".repeat(w + 4))}`,
+    )
+    .join("\n")
 }
 
 /** Renders a help page: the opening text, then each titled section. */
 function page(about: string, sections: [string, string][]): string {
   const b = style().bold
-  return [about.trimEnd(), ...sections.filter(([, body]) => body).map(([title, body]) => `${b(title)}\n${body}`)].join("\n\n") + "\n"
+  return (
+    [about.trimEnd(), ...sections.filter(([, body]) => body).map(([title, body]) => `${b(title)}\n${body}`)].join(
+      "\n\n",
+    ) + "\n"
+  )
 }
 
 function overview(): string {
@@ -105,12 +123,14 @@ export async function main(argv: string[]): Promise<number> {
     return 0
   }
   if (first === "--version" || first === "-v") {
-    if (rest.length) return advice(`unexpected argument: ${rest[0]}`, "Use ask --version by itself, or ask -h for help.")
+    if (rest.length)
+      return advice(`unexpected argument: ${rest[0]}`, "Use ask --version by itself, or ask -h for help.")
     process.stdout.write(`ask version ${version}\n`)
     return 0
   }
   if (first === "help" || first === "--help" || first === "-h") {
-    if (rest.length > 1) return advice("help takes one command or topic", "Use ask -h, ask <command> -h, or ask -h requests.")
+    if (rest.length > 1)
+      return advice("help takes one command or topic", "Use ask -h, ask <command> -h, or ask -h requests.")
     const topic = rest[0]
     if (!topic) text(overview().trimEnd())
     else if (commands[topic]) text(commandPage(commands[topic]).trimEnd())
@@ -127,7 +147,14 @@ export async function main(argv: string[]): Promise<number> {
     try {
       request = JSON.parse(await read())
     } catch (err) {
-      process.stdout.write(JSON.stringify({ error: { message: `the request isn't JSON: ${(err as Error).message}`, hint: 'send one object, like {"start": [{"prompt": "..."}]}' } }) + "\n")
+      process.stdout.write(
+        JSON.stringify({
+          error: {
+            message: `the request isn't JSON: ${(err as Error).message}`,
+            hint: 'send one object, like {"start": [{"prompt": "..."}]}',
+          },
+        }) + "\n",
+      )
       return 2
     }
     const response = await handle(h, request)
@@ -171,17 +198,26 @@ function advice(message: string, hint: string): number {
 /** The unique closest spelling within one or two edits; transposed adjacent letters count once. */
 function suggest(value: string, choices: string[]): string | undefined {
   const input = value.toLowerCase()
-  const scored = choices.filter((choice) => Math.abs(choice.length - input.length) <= 2).map((choice) => {
-    const target = choice.toLowerCase()
-    const d = Array.from({ length: input.length + 1 }, (_, i) => Array.from({ length: target.length + 1 }, (_, j) => i ? j ? 0 : i : j))
-    for (let i = 1; i <= input.length; i++) for (let j = 1; j <= target.length; j++) {
-      d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + Number(input[i - 1] !== target[j - 1]))
-      if (i > 1 && j > 1 && input[i - 1] === target[j - 2] && input[i - 2] === target[j - 1]) d[i][j] = Math.min(d[i][j], d[i - 2][j - 2] + 1)
-    }
-    return { choice, distance: d[input.length][target.length] }
-  }).sort((a, b) => a.distance - b.distance)
+  const scored = choices
+    .filter((choice) => Math.abs(choice.length - input.length) <= 2)
+    .map((choice) => {
+      const target = choice.toLowerCase()
+      const d = Array.from({ length: input.length + 1 }, (_, i) =>
+        Array.from({ length: target.length + 1 }, (_, j) => (i ? (j ? 0 : i) : j)),
+      )
+      for (let i = 1; i <= input.length; i++)
+        for (let j = 1; j <= target.length; j++) {
+          d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + Number(input[i - 1] !== target[j - 1]))
+          if (i > 1 && j > 1 && input[i - 1] === target[j - 2] && input[i - 2] === target[j - 1])
+            d[i][j] = Math.min(d[i][j], d[i - 2][j - 2] + 1)
+        }
+      return { choice, distance: d[input.length][target.length] }
+    })
+    .sort((a, b) => a.distance - b.distance)
   const [best, second] = scored
-  return best && best.distance <= (input.length < 4 ? 1 : 2) && best.distance !== second?.distance ? best.choice : undefined
+  return best && best.distance <= (input.length < 4 ? 1 : 2) && best.distance !== second?.distance
+    ? best.choice
+    : undefined
 }
 
 /** Flags are taken from the command's help contract, keeping spelling hints in sync with help. */
@@ -191,9 +227,10 @@ function flags(command: Command): string[] {
 
 /** Correct a nearby spelling or name the command that owns a misplaced flag. */
 function flagAdvice(flag: string, current?: string): string {
-  const canonical = (name: string) => name === "--help" ? "-h" : name
+  const canonical = (name: string) => (name === "--help" ? "-h" : name)
   const owner = Object.entries(commands).find(([name, command]) => name !== current && flags(command).includes(flag))
-  if (owner) return `That flag belongs after ${owner[0]}. Use ask ${owner[0]} ${flag}; see ask ${owner[0]} -h for its arguments.`
+  if (owner)
+    return `That flag belongs after ${owner[0]}. Use ask ${owner[0]} ${flag}; see ask ${owner[0]} -h for its arguments.`
   if (current && ["--version", "-v"].includes(flag)) return "Use ask --version by itself."
   const local = [...(current ? flags(commands[current]) : []), "-h", "--help", ...(!current ? ["--version", "-v"] : [])]
   const nearest = suggest(flag, local)
@@ -209,15 +246,20 @@ function flagAdvice(flag: string, current?: string): string {
 
 /** Guide unknown commands/topics toward close spellings or their correct location. */
 function unknown(name: string, what: string): number {
-  const names = what === "command" ? [...Object.keys(commands), "help"] : [...Object.keys(commands), ...Object.keys(topics)]
+  const names =
+    what === "command" ? [...Object.keys(commands), "help"] : [...Object.keys(commands), ...Object.keys(topics)]
   const nearest = suggest(name, names)
   let hint = name.startsWith("-") ? flagAdvice(name) : ""
   if (!hint && what === "command" && topics[name]) hint = `That's a help topic. Use ask -h ${name}.`
   if (!hint && name === "h" && what === "command") hint = "Did you mean ask -h?"
-  if (!hint && nearest) hint = `Did you mean ask ${what === "help topic" ? "-h " : ""}${nearest === "help" ? "-h" : nearest}?`
+  if (!hint && nearest)
+    hint = `Did you mean ask ${what === "help topic" ? "-h " : ""}${nearest === "help" ? "-h" : nearest}?`
   if (!hint && what === "command" && ["start", "run", "collect", "wait", "continue", "stop"].includes(name))
     hint = "Tasks use JSON on stdin. See ask -h requests for examples."
-  return advice(`unknown ${what} ${JSON.stringify(name)}`, `${hint ? hint + "\n\n" : ""}See ask -h${what === "help topic" ? " requests or ask -h environment for topics." : " for available commands."}`)
+  return advice(
+    `unknown ${what} ${JSON.stringify(name)}`,
+    `${hint ? hint + "\n\n" : ""}See ask -h${what === "help topic" ? " requests or ask -h environment for topics." : " for available commands."}`,
+  )
 }
 
 /** True when this file is what was run, even through a symlink like npm's bin link. */

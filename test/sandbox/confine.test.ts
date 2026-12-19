@@ -1,6 +1,18 @@
 import assert from "node:assert/strict"
 import { execFileSync, spawnSync } from "node:child_process"
-import { existsSync, lstatSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, realpathSync, symlinkSync, writeFileSync, mkdirSync, linkSync } from "node:fs"
+import {
+  existsSync,
+  lstatSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  readlinkSync,
+  realpathSync,
+  symlinkSync,
+  writeFileSync,
+  mkdirSync,
+  linkSync,
+} from "node:fs"
 import { homedir, tmpdir } from "node:os"
 import { join } from "node:path"
 import { describe, test } from "node:test"
@@ -58,10 +70,17 @@ describe("sandbox", { skip: !can.ok && `this machine can't sandbox: ${!can.ok &&
     `
     const child = evaluator([process.execPath, "-e", probe])
     try {
-      const result = spawnSync(child.file, child.args, { cwd: child.cwd, env: child.env, encoding: "utf8", timeout: 5000 })
+      const result = spawnSync(child.file, child.args, {
+        cwd: child.cwd,
+        env: child.env,
+        encoding: "utf8",
+        timeout: 5000,
+      })
       assert.equal(result.status, 0, result.stderr)
       assert.deepEqual(JSON.parse(result.stdout), [false, false, "undefined"])
-    } finally { child.close() }
+    } finally {
+      child.close()
+    }
   })
 
   test("a hard-link alias created during execution cannot make existing Git metadata writable", async () => {
@@ -126,20 +145,32 @@ describe("sandbox", { skip: !can.ok && `this machine can't sandbox: ${!can.ok &&
     }
   })
 
-  test("a command can't use the host's shared memory or kernel keyrings", { skip: process.platform !== "linux" }, async () => {
-    const sb = await open(repo())
-    try {
-      const run = (script: string) => { const c = sb.command(script); return execFileSync(c.file, c.args, { env: c.env, encoding: "utf8" }).trim() }
-      assert.notEqual(run("readlink /proc/self/ns/ipc"), readlinkSync("/proc/self/ns/ipc"))
-      const keyctl = process.arch === "arm64" ? 219 : 250
-      assert.equal(run(`perl -e '$! = 0; syscall(${keyctl}, 0, -3, 0); print $! + 0'`), "1")
-    } finally { await sb.close() }
-  })
+  test(
+    "a command can't use the host's shared memory or kernel keyrings",
+    { skip: process.platform !== "linux" },
+    async () => {
+      const sb = await open(repo())
+      try {
+        const run = (script: string) => {
+          const c = sb.command(script)
+          return execFileSync(c.file, c.args, { env: c.env, encoding: "utf8" }).trim()
+        }
+        assert.notEqual(run("readlink /proc/self/ns/ipc"), readlinkSync("/proc/self/ns/ipc"))
+        const keyctl = process.arch === "arm64" ? 219 : 250
+        assert.equal(run(`perl -e '$! = 0; syscall(${keyctl}, 0, -3, 0); print $! + 0'`), "1")
+      } finally {
+        await sb.close()
+      }
+    },
+  )
 
   test("git hooks and config are protected during execution", async () => {
     const dir = repo()
     const config = readFileSync(join(dir, ".git", "config"), "utf8")
-    const r = await inside(dir, "echo evil > .git/hooks/pre-commit && chmod +x .git/hooks/pre-commit && git config core.hooksPath /tmp")
+    const r = await inside(
+      dir,
+      "echo evil > .git/hooks/pre-commit && chmod +x .git/hooks/pre-commit && git config core.hooksPath /tmp",
+    )
     assert.ok(!existsSync(join(dir, ".git", "hooks", "pre-commit")))
     assert.equal(readFileSync(join(dir, ".git", "config"), "utf8"), config)
     assert.notEqual(r.code, 0, r.out)
@@ -149,7 +180,10 @@ describe("sandbox", { skip: !can.ok && `this machine can't sandbox: ${!can.ok &&
     const dir = repo()
     const hooks = join(dir, ".git", "hooks")
     symlinkSync("original", join(hooks, "post-commit"))
-    const r = await inside(dir, "ln -s ../../payload .git/hooks/pre-commit && rm .git/hooks/post-commit && ln -s ../../payload .git/hooks/post-commit")
+    const r = await inside(
+      dir,
+      "ln -s ../../payload .git/hooks/pre-commit && rm .git/hooks/post-commit && ln -s ../../payload .git/hooks/post-commit",
+    )
     assert.notEqual(r.code, 0, r.out)
     assert.equal(lstatSync(join(hooks, "pre-commit"), { throwIfNoEntry: false }), undefined)
     assert.ok(lstatSync(join(hooks, "post-commit")).isSymbolicLink())
@@ -178,7 +212,11 @@ describe("sandbox", { skip: !can.ok && `this machine can't sandbox: ${!can.ok &&
 
   test("linked worktree configuration cannot be planted", async () => {
     const dir = repo()
-    execFileSync("git", ["-c", "user.name=Test", "-c", "user.email=test@example.com", "commit", "--allow-empty", "-qm", "initial"], { cwd: dir })
+    execFileSync(
+      "git",
+      ["-c", "user.name=Test", "-c", "user.email=test@example.com", "commit", "--allow-empty", "-qm", "initial"],
+      { cwd: dir },
+    )
     execFileSync("git", ["config", "extensions.worktreeConfig", "true"], { cwd: dir })
     const tree = join(mkdtempSync(join(tmpdir(), "ask-linked-")), "tree")
     execFileSync("git", ["worktree", "add", "-qb", "test", tree], { cwd: dir })
@@ -206,10 +244,25 @@ describe("sandbox", { skip: !can.ok && `this machine can't sandbox: ${!can.ok &&
 
   test("a repository cloned from a local folder, whose objects are hard links, is accepted", async () => {
     const from = repo()
-    execFileSync("git", ["-C", from, "-c", "user.name=t", "-c", "user.email=t@localhost", "commit", "-q", "--allow-empty", "-m", "x"])
+    execFileSync("git", [
+      "-C",
+      from,
+      "-c",
+      "user.name=t",
+      "-c",
+      "user.email=t@localhost",
+      "commit",
+      "-q",
+      "--allow-empty",
+      "-m",
+      "x",
+    ])
     const to = join(mkdtempSync(join(tmpdir(), "ask-clone-")), "clone")
     execFileSync("git", ["clone", "-q", from, to])
-    const linked = (path: string): boolean => lstatSync(path).isDirectory() ? readdirSync(path).some((name) => linked(join(path, name))) : lstatSync(path).nlink > 1
+    const linked = (path: string): boolean =>
+      lstatSync(path).isDirectory()
+        ? readdirSync(path).some((name) => linked(join(path, name)))
+        : lstatSync(path).nlink > 1
     assert.ok(linked(join(to, ".git", "objects")), "the clone shares objects, or this shows nothing")
     await (await open(to)).close()
   })
@@ -229,7 +282,10 @@ describe("sandbox", { skip: !can.ok && `this machine can't sandbox: ${!can.ok &&
     const sock = join(mkdtempSync(join(tmpdir(), "ask-sock-")), "s")
     const server = (await import("node:net")).createServer().listen(sock)
     await new Promise((ok) => server.once("listening", ok))
-    const r = await inside(dir, `${process.execPath} -e 'require("net").connect(${JSON.stringify(sock)}).on("connect",()=>console.log("reached")).on("error",e=>console.log(e.code))'`)
+    const r = await inside(
+      dir,
+      `${process.execPath} -e 'require("net").connect(${JSON.stringify(sock)}).on("connect",()=>console.log("reached")).on("error",e=>console.log(e.code))'`,
+    )
     server.close()
     assert.doesNotMatch(r.out, /reached/)
   })
@@ -239,7 +295,10 @@ describe("sandbox", { skip: !can.ok && `this machine can't sandbox: ${!can.ok &&
     await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve))
     try {
       const port = (server.address() as import("node:net").AddressInfo).port
-      const r = await inside(repo(), `node -e 'require("net").connect(${port},"127.0.0.1").on("connect",()=>console.log("reached")).on("error",e=>console.log(e.code))'`)
+      const r = await inside(
+        repo(),
+        `node -e 'require("net").connect(${port},"127.0.0.1").on("connect",()=>console.log("reached")).on("error",e=>console.log(e.code))'`,
+      )
       assert.doesNotMatch(r.out, /reached/)
       assert.match(r.out, /EPERM|EACCES|Operation not permitted|Permission denied/)
     } finally {
@@ -250,9 +309,25 @@ describe("sandbox", { skip: !can.ok && `this machine can't sandbox: ${!can.ok &&
 
 describe("public addresses", () => {
   test("private, loopback, link-local and mapped addresses are blocked; public ones aren't", () => {
-    for (const a of ["127.0.0.1", "10.1.2.3", "172.20.0.1", "192.168.1.1", "169.254.169.254", "100.64.0.1", "0.0.0.0", "::1", "::", "fe80::1", "fd00::1", "::ffff:127.0.0.1", "::ffff:169.254.169.254", "64:ff9b::a9fe:a9fe", "2002:a9fe:a9fe::1", "not-an-ip"])
+    for (const a of [
+      "127.0.0.1",
+      "10.1.2.3",
+      "172.20.0.1",
+      "192.168.1.1",
+      "169.254.169.254",
+      "100.64.0.1",
+      "0.0.0.0",
+      "::1",
+      "::",
+      "fe80::1",
+      "fd00::1",
+      "::ffff:127.0.0.1",
+      "::ffff:169.254.169.254",
+      "64:ff9b::a9fe:a9fe",
+      "2002:a9fe:a9fe::1",
+      "not-an-ip",
+    ])
       assert.equal(blocked(a), true, a)
     for (const a of ["1.1.1.1", "8.8.8.8", "2606:4700:4700::1111", "::ffff:1.1.1.1"]) assert.equal(blocked(a), false, a)
   })
-
 })

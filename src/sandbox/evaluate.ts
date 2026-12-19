@@ -170,12 +170,20 @@ export async function main(): Promise<void> {
   const input = frames(process.stdin)
   try {
     const start = (await input.next()).value
-    if (!object(start) || typeof start.code !== "string" || !Array.isArray(start.names) || !start.names.every((s) => typeof s === "string"))
+    if (
+      !object(start) ||
+      typeof start.code !== "string" ||
+      !Array.isArray(start.names) ||
+      !start.names.every((s) => typeof s === "string")
+    )
       throw new Error("invalid Code Mode start message")
     const result = await evaluate(start.code, start.names, async () => (await input.next()).value)
     send(process.stdout, { type: "done", output: result })
   } catch (error) {
-    send(process.stdout, { type: "error", error: bounded(error instanceof Error ? error.message : "Code Mode failed", errorLimit) })
+    send(process.stdout, {
+      type: "error",
+      error: bounded(error instanceof Error ? error.message : "Code Mode failed", errorLimit),
+    })
   } finally {
     // The broker closes the pipe after the terminal frame; don't wait for further input.
     process.stdin.destroy()
@@ -191,7 +199,7 @@ async function evaluate(code: string, names: string[], next: () => Promise<unkno
   let remaining = cpu
   let deadline = Infinity
   let expired = false
-  runtime.setInterruptHandler(() => expired ||= performance.now() >= deadline)
+  runtime.setInterruptHandler(() => (expired ||= performance.now() >= deadline))
   using vm = runtime.newContext()
   const pending = new Map<number, ReturnType<typeof vm.newPromise>>()
   const outgoing: object[] = []
@@ -211,7 +219,12 @@ async function evaluate(code: string, names: string[], next: () => Promise<unkno
     if (!object(parsed)) throw new Error("tool arguments must be a JSON object")
     const promise = vm.newPromise()
     pending.set(total, promise)
-    outgoing.push({ type: "call", id: total, name: vm.typeof(name) === "string" ? vm.getString(name) : null, args: parsed })
+    outgoing.push({
+      type: "call",
+      id: total,
+      name: vm.typeof(name) === "string" ? vm.getString(name) : null,
+      args: parsed,
+    })
     return promise.handle
   })
   using setup = vm.unwrapResult(vm.evalCode(bootstrap))
@@ -226,8 +239,11 @@ async function evaluate(code: string, names: string[], next: () => Promise<unkno
   function tick<T>(fn: () => T): T {
     const start = performance.now()
     deadline = start + remaining
-    try { return fn() }
-    finally { remaining -= performance.now() - start }
+    try {
+      return fn()
+    } finally {
+      remaining -= performance.now() - start
+    }
   }
 
   /** Check limits after transferring ownership of any handles returned by the guest. */
@@ -284,12 +300,24 @@ async function evaluate(code: string, names: string[], next: () => Promise<unkno
     // One wrapper line precedes the script, which the guest subtracts from error positions.
     using initial = tick(() => vm.evalCode(`(async () => {\n${body}\n})()`, "execute.js"))
     check()
-    if (initial.error) throw new Error(bounded(tick(() => format(initial.error!, describe)), errorLimit))
+    if (initial.error)
+      throw new Error(
+        bounded(
+          tick(() => format(initial.error!, describe)),
+          errorLimit,
+        ),
+      )
     const promise = initial.value
     for (;;) {
       using jobs = tick(() => runtime.executePendingJobs())
       check()
-      if (jobs.error) throw new Error(bounded(tick(() => format(jobs.error!, describe)), errorLimit))
+      if (jobs.error)
+        throw new Error(
+          bounded(
+            tick(() => format(jobs.error!, describe)),
+            errorLimit,
+          ),
+        )
       const state = tick(() => vm.getPromiseState(promise))
       if (state.type === "rejected") {
         using error = state.error
@@ -321,7 +349,13 @@ async function evaluate(code: string, names: string[], next: () => Promise<unkno
         deferred.reject(err)
       } else if ("value" in response || typeof response.output === "string") {
         // t/d: a tool result's text and fields; v: a plain value, as discover returns.
-        using text = vm.newString(JSON.stringify("value" in response ? { v: response.value } : { t: response.output, d: object(response.data) ? response.data : undefined }))
+        using text = vm.newString(
+          JSON.stringify(
+            "value" in response
+              ? { v: response.value }
+              : { t: response.output, d: object(response.data) ? response.data : undefined },
+          ),
+        )
         deferred.resolve(text)
       } else throw new Error("invalid Code Mode result value")
     }
