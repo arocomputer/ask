@@ -10,7 +10,7 @@ which `test/rules.test.ts` checks. `test/` mirrors `src/`, one file per area.
 | Layer                | Holds                                                                                                                                                                                                                                                    |
 | -------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `base/`              | Nothing particular to ask: `home` (the folder, its files and their shapes), `term`, `input`, `git`, `version`                                                                                                                                            |
-| `providers/`         | Model selection and cache (`catalog`), model connections and retries (`client`), private ChatGPT account storage and locking (`chatgpt`). Aro AI handles protocols and OAuth exchanges.                                                                  |
+| `providers/`         | Model selection and cache (`catalog`), model connections and retries (`client`), private ChatGPT account storage and locking (`chatgpt`). Ai handles protocols and OAuth exchanges.                                                                      |
 | `sandbox/`           | Confining tools: `policy` (what they may touch), `linux` (ask.sandbox and bubblewrap), `macos` (Seatbelt), `address` (public-address checks), `confine` (per-turn execution), `evaluate` and `wire` (the Code Mode QuickJS child and its message frames) |
 | `agent/`             | ask's own loop: `loop`, `code` (Code Mode catalog and broker), `tools`, `fetch`, `search` (ask's own web search: DuckDuckGo, its lite page, Mwmbl, Wikipedia), `system` (the prompt), `steps` (a turn's steps in a few words)                            |
 | `harnesses/`         | Other agents: `harness` (the contract, running a CLI, history handoff, loading extensions), `claude`, `codex`, `extensions` (what is on, the calling conversation), `skill`                                                                              |
@@ -24,7 +24,7 @@ which `test/rules.test.ts` checks. `test/` mirrors `src/`, one file per area.
 
 ## Model replies
 
-Aro AI validates the full provider batch before returning calls. Ask checks
+Ai validates the full provider batch before returning calls. Ask checks
 cancellation again after recording a reply, before starting parallel tools.
 Refusals, pauses and truncations end the turn without tool dispatch. A
 missing token count marks the aggregate partial, including during compaction
