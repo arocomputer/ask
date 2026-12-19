@@ -2,7 +2,7 @@
 
 <!--
 Each release is a `## vX.Y.Z · YYYY-MM-DD` section, newest first; changes land under
-`## Unreleased` until `.github/release/release.sh` names the release. Inside a section:
+`## Unreleased` until `scripts/release/release.sh` names the release. Inside a section:
 
 - the first line is the release's title, a few words;
 - an optional paragraph after it says what the release is about;
@@ -15,7 +15,7 @@ each heading's colour, so keep to this shape.
 
 ## Unreleased
 
-Shared model clients
+Code Mode, faster reads and a tighter sandbox
 
 ### New
 
@@ -24,11 +24,9 @@ Shared model clients
   calling them one at a time: it can combine reads, edits, commands and extension tools in a
   confined evaluator and send back only what matters. Tool permissions apply as before.
   `ask show` lists what each script did and marks an interrupted action as uncertain; Ask never
-  replays a script on restart. In the benchmarks it took fewer turns and tokens than direct
-  tools on every model tried, and one model reviewed diffs less thoroughly in it; see
-  `bench/reports/2026-11-codemode.md`.
-- Add a per-task `tools` allowlist for Ask's own loop. Benchmark traces now record each
-  script, its nested actions and the start of what it returned.
+  replays a script on restart. In our tests it took fewer turns and tokens than direct
+  tools on every model tried, and one model reviewed diffs less thoroughly in it.
+- Add a per-task `tools` allowlist for Ask's own loop.
 
 ### Improved
 
@@ -60,6 +58,7 @@ Shared model clients
   subagents asked about something that isn't there stop looking sooner, and it puts the
   caller's requested format ahead of its own answer layout, so an answer asked for as JSON only
   comes back without the evidence section.
+- Tools in extensions no longer get `models.large`, which nothing used. `models.small` is unchanged.
 - Shorten the Ask skill and install it in OpenCode as well as Claude Code and Codex.
   `ask install skill --prefer-ask` disables native delegation in their user settings;
   `ask remove skill` undoes Ask's changes without enabling a previously disabled tool.

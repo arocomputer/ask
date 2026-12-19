@@ -1,6 +1,15 @@
 import assert from "node:assert/strict"
 import { execFile, execFileSync, spawn } from "node:child_process"
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs"
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { after, describe, test } from "node:test"
@@ -10,7 +19,16 @@ const cli = join(import.meta.dirname, "..", "src", "cli.ts")
 const fakes: Fake[] = []
 after(() => Promise.all(fakes.map((f) => f.close())))
 
-const catalog = (url: string) => ({ fake: { id: "fake", name: "Fake", env: ["FAKE_API_KEY"], npm: "@ai-sdk/openai-compatible", api: url, models: { m: { id: "m", name: "M" } } } })
+const catalog = (url: string) => ({
+  fake: {
+    id: "fake",
+    name: "Fake",
+    env: ["FAKE_API_KEY"],
+    npm: "@ai-sdk/openai-compatible",
+    api: url,
+    models: { m: { id: "m", name: "M" } },
+  },
+})
 
 /** A home with a one-model catalog served by a fake provider, a key, and a project folder. */
 async function setup(replies: Reply[]) {
@@ -27,13 +45,17 @@ async function setup(replies: Reply[]) {
   writeFileSync(join(home, "auth.json"), JSON.stringify({ fake: { api_key: "k" } }))
   const run = (args: string[], input = "", env: NodeJS.ProcessEnv = {}) =>
     new Promise<{ code: number; stdout: string; stderr: string }>((done) => {
-      const child = execFile(process.execPath, [cli, ...args], { cwd: project, env: { ...process.env, ASK_HOME: home, NO_COLOR: "1", ...env } }, (err, stdout, stderr) =>
-        done({ code: err ? ((err as { code?: number }).code ?? 1) : 0, stdout, stderr }),
+      const child = execFile(
+        process.execPath,
+        [cli, ...args],
+        { cwd: project, env: { ...process.env, ASK_HOME: home, NO_COLOR: "1", ...env } },
+        (err, stdout, stderr) => done({ code: err ? ((err as { code?: number }).code ?? 1) : 0, stdout, stderr }),
       )
       child.stdin!.end(input)
     })
   /** Sends one JSON request and returns the parsed response. */
-  const ask = async (request: object, env: NodeJS.ProcessEnv = {}) => JSON.parse((await run([], JSON.stringify(request), env)).stdout)
+  const ask = async (request: object, env: NodeJS.ProcessEnv = {}) =>
+    JSON.parse((await run([], JSON.stringify(request), env)).stdout)
   return { fake, home, project, run, ask }
 }
 
@@ -44,7 +66,10 @@ describe("cli", { concurrency: 4 }, () => {
     assert.match((await run(["models"])).stderr, /None of your selected models are available/)
     writeFileSync(join(home, "auth.json"), "{}")
     assert.match((await run(["models"])).stderr, /No providers connected/)
-    writeFileSync(join(home, "cache", "models.json"), JSON.stringify({ fake: { id: "fake", name: "Fake", env: [], models: {} } }))
+    writeFileSync(
+      join(home, "cache", "models.json"),
+      JSON.stringify({ fake: { id: "fake", name: "Fake", env: [], models: {} } }),
+    )
     assert.match((await run(["models", "fake"])).stderr, /No supported models found for the requested providers/)
   })
   test("sandbox preparation failures finish the turn and release its worker lock", async () => {
@@ -94,7 +119,10 @@ describe("cli", { concurrency: 4 }, () => {
       { when: "slow", text: "late", delay: 20_000 },
     ])
     const r = await ask({ start: [{ prompt: "slow one" }, { prompt: "fast one" }], wait: 30 })
-    assert.deepEqual(r.tasks.map((t: any) => t.state), ["running", "succeeded"])
+    assert.deepEqual(
+      r.tasks.map((t: any) => t.state),
+      ["running", "succeeded"],
+    )
     assert.equal(r.tasks[1].answer, "quick")
   })
 
@@ -138,8 +166,15 @@ describe("cli", { concurrency: 4 }, () => {
     while (!fake.requests.length) await new Promise((ok) => setTimeout(ok, 20))
     const { pid } = JSON.parse(readFileSync(join(home, "sessions", tasks[0].id, "lock"), "utf8"))
     process.kill(pid, "SIGKILL")
-    const [a, b] = await Promise.all([ask({ collect: [tasks[0].id], wait: 30 }), ask({ collect: [tasks[0].id], wait: 30 })])
-    assert.deepEqual([a.tasks[0], b.tasks[0]].map((t: any) => t.resumed), [1, 1], JSON.stringify([a, b]))
+    const [a, b] = await Promise.all([
+      ask({ collect: [tasks[0].id], wait: 30 }),
+      ask({ collect: [tasks[0].id], wait: 30 }),
+    ])
+    assert.deepEqual(
+      [a.tasks[0], b.tasks[0]].map((t: any) => t.resumed),
+      [1, 1],
+      JSON.stringify([a, b]),
+    )
     assert.equal(fake.requests.length, 2)
   })
 
@@ -160,7 +195,11 @@ describe("cli", { concurrency: 4 }, () => {
     const first = await ask({ start: [{ prompt: "First" }], wait: 10 })
     const id = first.tasks[0].id
     const folder = join(home, "sessions", id)
-    const child = spawn(process.execPath, ["-e", 'process.on("SIGTERM", () => {}); console.log("ready"); setInterval(() => {}, 1000)', "__worker", folder], { stdio: ["ignore", "pipe", "ignore"] })
+    const child = spawn(
+      process.execPath,
+      ["-e", 'process.on("SIGTERM", () => {}); console.log("ready"); setInterval(() => {}, 1000)', "__worker", folder],
+      { stdio: ["ignore", "pipe", "ignore"] },
+    )
     await new Promise<void>((done) => child.stdout!.once("data", () => done()))
     try {
       const record = JSON.parse(readFileSync(join(folder, "session.json"), "utf8"))
@@ -175,7 +214,9 @@ describe("cli", { concurrency: 4 }, () => {
       assert.equal(collected.tasks[0].state, "stopped", JSON.stringify(collected))
       assert.equal(collected.tasks[0].resumed, undefined)
       assert.equal(existsSync(join(folder, "lock")), false)
-    } finally { child.kill("SIGKILL") }
+    } finally {
+      child.kill("SIGKILL")
+    }
   })
 
   test("a killed write worker retains changes made before its restart", { timeout: 15_000 }, async () => {
@@ -195,25 +236,29 @@ describe("cli", { concurrency: 4 }, () => {
     assert.deepEqual(result.tasks[0].changes, [{ path: "added.txt", change: "added" }])
   })
 
-  test("a killed Code Mode worker retains changes made before its restart, and shows the script's unfinished call", { timeout: 15_000 }, async () => {
-    const { ask, home, project, fake } = await setup([
-      { calls: [code(`await tools.shell({ command: "printf 'once\\\\n' >> added.txt; sleep 60" });`)] },
-      { text: "done" },
-    ])
-    writeFileSync(join(home, "config.json"), JSON.stringify({ model: "fake/m", codemode: true }))
-    execFileSync("git", ["init", "-q"], { cwd: project })
-    const { tasks } = await ask({ start: [{ prompt: "Task", write: true }] })
-    while (!existsSync(join(project, "added.txt"))) await new Promise((done) => setTimeout(done, 20))
-    const folder = join(home, "sessions", tasks[0].id)
-    const { pid } = JSON.parse(readFileSync(join(folder, "lock"), "utf8"))
-    process.kill(pid, "SIGKILL")
-    const result = await ask({ collect: [tasks[0].id], wait: 10 })
-    assert.equal(result.tasks[0].state, "succeeded")
-    assert.deepEqual(result.tasks[0].changes, [{ path: "added.txt", change: "added" }])
-    assert.equal(readFileSync(join(project, "added.txt"), "utf8"), "once\n")
-    assert.match(JSON.stringify(fake.requests[1]), /interrupted before it finished/)
-    assert.match((await ask({ show: tasks[0].id })).tasks[0].steps.join("\n"), /shell \(outcome unknown\)/)
-  })
+  test(
+    "a killed Code Mode worker retains changes made before its restart, and shows the script's unfinished call",
+    { timeout: 15_000 },
+    async () => {
+      const { ask, home, project, fake } = await setup([
+        { calls: [code(`await tools.shell({ command: "printf 'once\\\\n' >> added.txt; sleep 60" });`)] },
+        { text: "done" },
+      ])
+      writeFileSync(join(home, "config.json"), JSON.stringify({ model: "fake/m", codemode: true }))
+      execFileSync("git", ["init", "-q"], { cwd: project })
+      const { tasks } = await ask({ start: [{ prompt: "Task", write: true }] })
+      while (!existsSync(join(project, "added.txt"))) await new Promise((done) => setTimeout(done, 20))
+      const folder = join(home, "sessions", tasks[0].id)
+      const { pid } = JSON.parse(readFileSync(join(folder, "lock"), "utf8"))
+      process.kill(pid, "SIGKILL")
+      const result = await ask({ collect: [tasks[0].id], wait: 10 })
+      assert.equal(result.tasks[0].state, "succeeded")
+      assert.deepEqual(result.tasks[0].changes, [{ path: "added.txt", change: "added" }])
+      assert.equal(readFileSync(join(project, "added.txt"), "utf8"), "once\n")
+      assert.match(JSON.stringify(fake.requests[1]), /interrupted before it finished/)
+      assert.match((await ask({ show: tasks[0].id })).tasks[0].steps.join("\n"), /shell \(outcome unknown\)/)
+    },
+  )
 
   test("once a task has been restarted, collect waits for all of them", async () => {
     const { ask, home, fake } = await setup([
@@ -225,7 +270,10 @@ describe("cli", { concurrency: 4 }, () => {
     const { pid } = JSON.parse(readFileSync(join(home, "sessions", tasks[1].id, "lock"), "utf8"))
     process.kill(pid, "SIGKILL")
     const r = await ask({ collect: tasks.map((t: any) => t.id), wait: 30 })
-    assert.deepEqual(r.tasks.map((t: any) => t.state), ["succeeded", "succeeded"])
+    assert.deepEqual(
+      r.tasks.map((t: any) => t.state),
+      ["succeeded", "succeeded"],
+    )
   })
 
   test("a response says to wait longer while restarted tasks are still running", async () => {
@@ -248,7 +296,13 @@ describe("cli", { concurrency: 4 }, () => {
     const r = await ask({ collect: [tasks[0].id], wait: 30 })
     assert.equal(r.tasks[0].answer, "Done.")
     assert.equal(r.tasks[0].resumed, undefined)
-    assert.deepEqual(fake.requests.at(-1).messages.slice(1).map((m: any) => m.content), ["Task"])
+    assert.deepEqual(
+      fake.requests
+        .at(-1)
+        .messages.slice(1)
+        .map((m: any) => m.content),
+      ["Task"],
+    )
   })
 
   test("continue carries the conversation into the next turn", async () => {
@@ -256,15 +310,25 @@ describe("cli", { concurrency: 4 }, () => {
     const first = await ask({ start: [{ prompt: "First question" }], wait: 30 })
     const second = await ask({ continue: first.tasks[0].id, prompt: "Second question", wait: 30 })
     assert.equal(second.tasks[0].answer, "Second answer.")
-    assert.deepEqual(fake.requests[1].messages.slice(1).map((m: any) => m.content), ["First question", "First answer.", "Second question"])
+    assert.deepEqual(
+      fake.requests[1].messages.slice(1).map((m: any) => m.content),
+      ["First question", "First answer.", "Second question"],
+    )
   })
 
   test("a turn that ended before saving anything keeps its place in the conversation", async () => {
-    const { ask, fake, home } = await setup([{ text: "First." }, { calls: [{ name: "read", args: { path: "port.txt" } }] }, { text: "Second." }])
+    const { ask, fake, home } = await setup([
+      { text: "First." },
+      { calls: [{ name: "read", args: { path: "port.txt" } }] },
+      { text: "Second." },
+    ])
     const id = (await ask({ start: [{ prompt: "First question" }], wait: 30 })).tasks[0].id
     writeFileSync(join(home, "sessions", id, "transcript.json"), "[]")
     await ask({ continue: id, prompt: "Second question", wait: 30 })
-    assert.deepEqual(fake.requests[1].messages.slice(1).map((m: any) => m.content), ["First question", "Second question"])
+    assert.deepEqual(
+      fake.requests[1].messages.slice(1).map((m: any) => m.content),
+      ["First question", "Second question"],
+    )
     assert.deepEqual((await ask({ show: id })).tasks[0].steps, ["read port.txt"])
   })
 
@@ -272,16 +336,24 @@ describe("cli", { concurrency: 4 }, () => {
     const { ask, home } = await setup([{ text: "First answer." }, { text: "Second answer." }])
     const first = await ask({ start: [{ prompt: "First question" }], wait: 30 })
     const sessions = join(home, "sessions")
-    const folder = join(sessions, readdirSync(sessions).find((name) => name.includes(first.tasks[0].id))!)
+    const folder = join(
+      sessions,
+      readdirSync(sessions).find((name) => name.includes(first.tasks[0].id))!,
+    )
     // Stands in for a worker that has saved its answer but not yet released the session.
-    const worker = spawn(process.execPath, ["-e", "setTimeout(() => {}, 1500)", "__worker", folder], { stdio: "ignore" })
+    const worker = spawn(process.execPath, ["-e", "setTimeout(() => {}, 1500)", "__worker", folder], {
+      stdio: "ignore",
+    })
     writeFileSync(join(folder, "lock"), JSON.stringify({ pid: worker.pid }))
     const second = await ask({ continue: first.tasks[0].id, prompt: "Second question", wait: 30 })
     assert.equal(second.tasks?.[0].answer, "Second answer.", JSON.stringify(second.error))
   })
 
   test("a write task lists the files it changed", async () => {
-    const { ask, project } = await setup([{ calls: [use("write", { path: "new.txt", content: "hi" })] }, { text: "Done." }])
+    const { ask, project } = await setup([
+      { calls: [use("write", { path: "new.txt", content: "hi" })] },
+      { text: "Done." },
+    ])
     execFileSync("git", ["init", "-q"], { cwd: project })
     const r = await ask({ start: [{ prompt: "Add a file", write: true }], wait: 30 })
     assert.deepEqual(r.tasks[0].changes, [{ path: "new.txt", change: "added" }])
@@ -290,10 +362,15 @@ describe("cli", { concurrency: 4 }, () => {
 
   test("a task allowlist narrows access and stays in force on follow-up", async () => {
     const { ask, fake, home } = await setup([
-      { calls: [code('return Object.keys(tools).sort()')] }, { text: "first" },
-      { calls: [code('return Object.keys(tools).sort()')] }, { text: "second" },
+      { calls: [code("return Object.keys(tools).sort()")] },
+      { text: "first" },
+      { calls: [code("return Object.keys(tools).sort()")] },
+      { text: "second" },
     ])
-    writeFileSync(join(home, "config.json"), JSON.stringify({ model: "fake/m", codemode: true, tools: { shell: false } }))
+    writeFileSync(
+      join(home, "config.json"),
+      JSON.stringify({ model: "fake/m", codemode: true, tools: { shell: false } }),
+    )
     const first = await ask({ start: [{ prompt: "Only edit", write: true, tools: ["edit", "shell"] }], wait: 15 })
     assert.equal(first.tasks[0].answer, "first")
     assert.equal(fake.requests[1].messages.at(-1).content, '["edit"]')
@@ -305,7 +382,8 @@ describe("cli", { concurrency: 4 }, () => {
   test("looking around creates nothing in the home folder", async () => {
     const { run, home } = await setup([{ text: "unused" }])
     rmSync(home, { recursive: true })
-    for (const args of [["help"], ["help", "requests"], ["sessions"], ["show", "--help"], ["--version"]]) await run(args)
+    for (const args of [["help"], ["help", "requests"], ["sessions"], ["show", "--help"], ["--version"]])
+      await run(args)
     assert.throws(() => readdirSync(home))
   })
 
@@ -325,7 +403,10 @@ describe("cli", { concurrency: 4 }, () => {
 
   test("a timeout longer than a timer can hold is refused", async () => {
     const { ask } = await setup([{ text: "unused" }])
-    assert.equal((await ask({ start: [{ prompt: "Task", timeout: 3_000_000 }] })).error.message, "start[0].timeout must be at most 2000000 seconds")
+    assert.equal(
+      (await ask({ start: [{ prompt: "Task", timeout: 3_000_000 }] })).error.message,
+      "start[0].timeout must be at most 2000000 seconds",
+    )
   })
 
   test("dir sets where a task works", async () => {
@@ -350,7 +431,10 @@ describe("cli", { concurrency: 4 }, () => {
     const mine = await ask({ start: [{ prompt: "Mine\nmore" }], wait: 30 }, { ASK_PARENT: "agent:a" })
     await ask({ start: [{ prompt: "Theirs" }], wait: 30 }, { ASK_PARENT: "agent:b" })
     const own = await ask({ sessions: {} }, { ASK_PARENT: "agent:a" })
-    assert.deepEqual(own.tasks.map((t: any) => [t.id, t.task]), [[mine.tasks[0].id, "Mine"]])
+    assert.deepEqual(
+      own.tasks.map((t: any) => [t.id, t.task]),
+      [[mine.tasks[0].id, "Mine"]],
+    )
     assert.equal((await ask({ sessions: { all: true } }, { ASK_PARENT: "agent:a" })).tasks.length, 2)
   })
 
@@ -370,7 +454,11 @@ describe("cli", { concurrency: 4 }, () => {
     assert.doesNotMatch(root.stdout, /ask help|--help/)
     for (const args of [["help"], ["--help"]]) assert.equal((await run(args)).stdout, root.stdout)
     const command = await run(["sessions", "-h"])
-    for (const args of [["-h", "sessions"], ["help", "sessions"], ["sessions", "--help"]])
+    for (const args of [
+      ["-h", "sessions"],
+      ["help", "sessions"],
+      ["sessions", "--help"],
+    ])
       assert.equal((await run(args)).stdout, command.stdout)
     assert.equal((await run(["-h", "requests"])).stdout, (await run(["help", "requests"])).stdout)
   })
@@ -435,8 +523,15 @@ describe("cli", { concurrency: 4 }, () => {
   })
 
   test("a worktree task works on its own branch and leaves the caller's files alone", async () => {
-    const { ask, project } = await setup([{ calls: [use("write", { path: "new.txt", content: "hi" })] }, { text: "Done." }])
-    for (const args of [["init", "-q"], ["add", "."], ["-c", "user.email=t@e.com", "-c", "user.name=T", "commit", "-qm", "start"]])
+    const { ask, project } = await setup([
+      { calls: [use("write", { path: "new.txt", content: "hi" })] },
+      { text: "Done." },
+    ])
+    for (const args of [
+      ["init", "-q"],
+      ["add", "."],
+      ["-c", "user.email=t@e.com", "-c", "user.name=T", "commit", "-qm", "start"],
+    ])
       execFileSync("git", ["-C", project, ...args], { stdio: "ignore" })
     const r = await ask({ start: [{ prompt: "Add a file", worktree: true }], wait: 30 })
     const t = r.tasks[0]
@@ -451,7 +546,11 @@ describe("cli", { concurrency: 4 }, () => {
       { when: "Second", calls: [use("write", { path: "second.txt", content: "2" })] },
       { text: "Done." },
     ])
-    for (const args of [["init", "-q"], ["add", "."], ["-c", "user.email=t@e.com", "-c", "user.name=T", "commit", "-qm", "start"]])
+    for (const args of [
+      ["init", "-q"],
+      ["add", "."],
+      ["-c", "user.email=t@e.com", "-c", "user.name=T", "commit", "-qm", "start"],
+    ])
       execFileSync("git", ["-C", project, ...args], { stdio: "ignore" })
     const first = await ask({ start: [{ prompt: "First look", worktree: true }], wait: 30 })
     await ask({ continue: first.tasks[0].id, prompt: "Second step", write: true, wait: 30 })
@@ -462,7 +561,11 @@ describe("cli", { concurrency: 4 }, () => {
 
   test("continue refuses a session whose worktree is gone", async () => {
     const { ask, project } = await setup([{ text: "Done." }])
-    for (const args of [["init", "-q"], ["add", "."], ["-c", "user.email=t@e.com", "-c", "user.name=T", "commit", "-qm", "start"]])
+    for (const args of [
+      ["init", "-q"],
+      ["add", "."],
+      ["-c", "user.email=t@e.com", "-c", "user.name=T", "commit", "-qm", "start"],
+    ])
       execFileSync("git", ["-C", project, ...args], { stdio: "ignore" })
     const first = await ask({ start: [{ prompt: "Look around", worktree: true }], wait: 30 })
     execFileSync("git", ["-C", project, "worktree", "remove", "--force", first.tasks[0].worktree.path])
@@ -474,6 +577,9 @@ describe("cli", { concurrency: 4 }, () => {
     const { run } = await setup([{ text: "unused" }])
     const r = await run([], JSON.stringify({ start: [{ prompt: "x", modle: "fake/m" }] }))
     assert.equal(r.code, 2)
-    assert.deepEqual(JSON.parse(r.stdout).error, { message: "start[0] has unknown key modle", hint: "it takes prompt, model, write, worktree, dir, effort, schema, timeout, tools" })
+    assert.deepEqual(JSON.parse(r.stdout).error, {
+      message: "start[0] has unknown key modle",
+      hint: "it takes prompt, model, write, worktree, dir, effort, schema, timeout, tools",
+    })
   })
 })

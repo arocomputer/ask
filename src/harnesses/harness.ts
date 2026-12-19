@@ -105,7 +105,15 @@ const grace = 3_000
  * writing `input` to its stdin and handing each line of stdout to `onLine`. Resolves with its
  * exit status and the end of its stderr.
  */
-export function execute(o: { command: string; args: string[]; env: NodeJS.ProcessEnv; dir: string; input: string; signal?: AbortSignal; onLine(line: string): void }): Promise<{ code: number | null; stderr: string }> {
+export function execute(o: {
+  command: string
+  args: string[]
+  env: NodeJS.ProcessEnv
+  dir: string
+  input: string
+  signal?: AbortSignal
+  onLine(line: string): void
+}): Promise<{ code: number | null; stderr: string }> {
   return new Promise((done) => {
     const child = spawn(o.command, o.args, { cwd: o.dir, env: o.env, detached: true, stdio: ["pipe", "pipe", "pipe"] })
     const signal = (sig: NodeJS.Signals) => {
@@ -151,7 +159,8 @@ export function execute(o: { command: string; args: string[]; env: NodeJS.Proces
  */
 export function environment(strip: RegExp, settings: Settings, extra: NodeJS.ProcessEnv = {}): NodeJS.ProcessEnv {
   const env: NodeJS.ProcessEnv = {}
-  for (const [k, v] of Object.entries(process.env)) if (!k.endsWith("_API_KEY") && !k.startsWith("ASK_") && !strip.test(k)) env[k] = v
+  for (const [k, v] of Object.entries(process.env))
+    if (!k.endsWith("_API_KEY") && !k.startsWith("ASK_") && !strip.test(k)) env[k] = v
   return { ...env, ...extra, ...settings.env }
 }
 
@@ -182,7 +191,8 @@ export function failure(message: string, signIn: RegExp, hint: string): Failure 
  * Names a harness's sandbox can create, empty, in the task's folder, as mount points for the
  * paths it protects (seen with Claude Code's and Codex's sandboxes on Linux).
  */
-const decoys = /^(\.env(\..+)?|\.agents|\.aws|\.codex|\.claude|\.gitmodules|\.npmrc|\.yarnrc(\.yml)?|bunfig\.toml|node_modules|package(-lock)?\.json|pnpm-lock\.yaml|yarn\.lock)$/
+const decoys =
+  /^(\.env(\..+)?|\.agents|\.aws|\.codex|\.claude|\.gitmodules|\.npmrc|\.yarnrc(\.yml)?|bunfig\.toml|node_modules|package(-lock)?\.json|pnpm-lock\.yaml|yarn\.lock)$/
 
 /** What is in a folder before a run, for `tidy`. */
 export function before(dir: string): string[] {
@@ -246,7 +256,9 @@ export async function loadInstalled(root: string, names: string[]): Promise<Exte
 async function checked(dir: string, name: string): Promise<Extension | undefined> {
   let timer: NodeJS.Timeout | undefined
   try {
-    const late = new Promise<never>((_, fail) => (timer = setTimeout(() => fail(new Error("it took over ten seconds to load")), 10_000)))
+    const late = new Promise<never>(
+      (_, fail) => (timer = setTimeout(() => fail(new Error("it took over ten seconds to load")), 10_000)),
+    )
     const ext = await Promise.race([load(dir), late])
     if (ext.name !== name) throw new Error(`it calls itself ${ext.name}, but is installed as ${name}`)
     return ext
@@ -269,7 +281,9 @@ export async function load(dir: string): Promise<Extension> {
   } catch {}
   const mod = await import(pathToFileURL(join(dir, main)).href)
   const ext = (mod.default ?? mod) as Extension
-  if (!ext || typeof ext.name !== "string" || !/^[a-z][a-z0-9-]{0,30}$/.test(ext.name)) throw new Error("its default export needs a name: lowercase letters, digits and dashes")
-  if (ext.harness && (ext.harness.name !== ext.name || typeof ext.harness.run !== "function")) throw new Error("its harness needs the extension's name and a run function")
+  if (!ext || typeof ext.name !== "string" || !/^[a-z][a-z0-9-]{0,30}$/.test(ext.name))
+    throw new Error("its default export needs a name: lowercase letters, digits and dashes")
+  if (ext.harness && (ext.harness.name !== ext.name || typeof ext.harness.run !== "function"))
+    throw new Error("its harness needs the extension's name and a run function")
   return ext
 }

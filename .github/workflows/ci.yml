@@ -45,10 +45,8 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y bubblewrap
       - name: Require working confinement
         run: node --input-type=module -e 'import { support } from "./src/sandbox/confine.ts"; const s = support(); console.log(s); if (!s.ok) process.exit(1)'
-      - run: bun run check
-      # The same tests under both runtimes ask supports.
-      - run: node --test 'test/**/*.test.ts'
-      - run: bun test --parallel ./test/
+      - run: ./x types
+      - run: ./x test
       # Checks and builds must not leave files behind that a commit forgot.
       - name: Require a clean checkout
         run: |
@@ -129,7 +127,7 @@ jobs:
       - name: Test confinement on the WSL Linux filesystem
         shell: pwsh
         run: |
-          wsl --distribution Ubuntu --user root --cd "$env:GITHUB_WORKSPACE" -- bash .github/ci/wsl.sh
+          wsl --distribution Ubuntu --user root --cd "$env:GITHUB_WORKSPACE" -- bash scripts/wsl.sh
           if ($LASTEXITCODE -ne 0) { throw "WSL sandbox tests failed" }
 
   lint:
@@ -144,10 +142,9 @@ jobs:
           bun-version-file: .bun-version
       # The type-aware rules need the packages' types.
       - run: bun install --frozen-lockfile --ignore-scripts
-      - name: Lint the TypeScript
-        run: bun lint --max-warnings=0
-      - name: Check the shell scripts
-        run: shellcheck install.sh .github/release/*.sh .github/ci/*.sh .github/rulesets/*.sh
+      - run: ./x fmt --check
+      - run: ./x lint
+      - run: ./x shell
 
   # The release archives and the Homebrew formula they make, without publishing.
   build:
@@ -167,9 +164,7 @@ jobs:
       - name: Build and verify the release archives, and the formula they make
         run: |
           pip install --quiet ziglang==0.13.0
-          .github/release/package.sh v0.0.0 "$RUNNER_TEMP/ask-release"
-          .github/release/formula.sh v0.0.0 "$RUNNER_TEMP/ask-release/checksums.txt" > "$RUNNER_TEMP/ask.rb"
-          ruby -c "$RUNNER_TEMP/ask.rb"
+          ./x package
       # Checks and builds must not leave files behind that a commit forgot.
       - name: Require a clean checkout
         run: |
@@ -190,7 +185,7 @@ jobs:
         with:
           bun-version-file: .bun-version
       - name: Check dependencies for known vulnerabilities
-        run: bun audit
+        run: ./x audit
 
   # The one check main's ruleset requires: it passes only when every job above did.
   gate:

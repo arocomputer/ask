@@ -29,11 +29,7 @@ export function connect(model: Model, key: Key, baseURL?: string): Provider {
     throw new Error("Unexpected ChatGPT endpoint")
   switch (model.protocol) {
     case "responses":
-      return responses(
-        endpoint,
-        plan || endpoint.baseURL === "https://api.openai.com/v1",
-        plan ? "ask" : undefined,
-      )
+      return responses(endpoint, plan || endpoint.baseURL === "https://api.openai.com/v1", plan ? "ask" : undefined)
     case "anthropic":
       return anthropic(endpoint)
     case "chat":

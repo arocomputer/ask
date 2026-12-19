@@ -26,10 +26,16 @@ async function rows(h: Home): Promise<Row[]> {
   const out = new Map<string, Row>()
   const kind = (t: Tool) => (t.readonly ? "every task" : "write tasks")
   const write = builtIn(true).filter((t) => !t.readonly)
-  for (const t of [...builtIn(false), search(), ...write]) out.set(t.name, { name: t.name, from: "built-in", tasks: kind(t), on: off[t.name] !== false })
+  for (const t of [...builtIn(false), search(), ...write])
+    out.set(t.name, { name: t.name, from: "built-in", tasks: kind(t), on: off[t.name] !== false })
   for (const e of await active(h))
     for (const t of e.tools ?? [])
-      out.set(t.name, { name: t.name, from: out.has(t.name) ? `${e.name}, replacing the built-in` : e.name, tasks: kind(t), on: off[t.name] !== false })
+      out.set(t.name, {
+        name: t.name,
+        from: out.has(t.name) ? `${e.name}, replacing the built-in` : e.name,
+        tasks: kind(t),
+        on: off[t.name] !== false,
+      })
   return [...out.values()]
 }
 
@@ -41,7 +47,12 @@ export async function run(h: Home, argv: string[]): Promise<number> {
     const st = style()
     heading("tools")
     table(
-      all.map((r) => [[r.name, st.bold(r.name)], [r.from, st.gray(r.from)], [r.tasks, r.tasks], [r.on ? "on" : "off", r.on ? "on" : "off"]]),
+      all.map((r) => [
+        [r.name, st.bold(r.name)],
+        [r.from, st.gray(r.from)],
+        [r.tasks, r.tasks],
+        [r.on ? "on" : "off", r.on ? "on" : "off"],
+      ]),
       { header: ["Tool", "From", "Tasks", "Status"], flex: 1 },
     )
     return 0

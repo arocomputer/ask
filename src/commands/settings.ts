@@ -10,7 +10,12 @@ import { account, begin, CallbackError, remote, signOut, signedIn, tunnel, usage
 import { harness, settings } from "../harnesses/extensions.ts"
 import { Back, confirm, input, interactive, line, multi, secret, select } from "../base/input.ts"
 import { connect, ProviderError, type Key } from "../providers/client.ts"
-import { baseURL as customBaseURL, entry as customEntry, id as customID, modelIDs as customModelIDs } from "../providers/custom.ts"
+import {
+  baseURL as customBaseURL,
+  entry as customEntry,
+  id as customID,
+  modelIDs as customModelIDs,
+} from "../providers/custom.ts"
 import { heading, spinner, style, text } from "../base/term.ts"
 import { positional } from "./command.ts"
 
@@ -30,7 +35,11 @@ const common = ["opencode-go", "opencode", "openai", "anthropic", "openrouter", 
  * and how the key starts. Only these providers are offered for a pasted key.
  */
 const keyPages: Record<string, { page: string; where?: string; prefix?: string }> = {
-  "opencode-go": { page: "https://opencode.ai/console", where: "Account › Personal API keys, in a workspace with Go", prefix: "oc_sk_" },
+  "opencode-go": {
+    page: "https://opencode.ai/console",
+    where: "Account › Personal API keys, in a workspace with Go",
+    prefix: "oc_sk_",
+  },
   opencode: { page: "https://opencode.ai/console", where: "Account › Personal API keys", prefix: "oc_sk_" },
   openai: { page: "https://platform.openai.com/api-keys", where: "Create new secret key", prefix: "sk-" },
   anthropic: { page: "https://platform.claude.com/settings/keys", where: "Create Key", prefix: "sk-ant-" },
@@ -76,7 +85,9 @@ function modelLabel(c: Catalog, id: string): string {
 
 /** Show whole minutes when possible while keeping unusual timeout values exact. */
 function timeoutLabel(seconds: number): string {
-  return seconds % 60 === 0 ? `${seconds / 60} minute${seconds === 60 ? "" : "s"}` : `${seconds} second${seconds === 1 ? "" : "s"}`
+  return seconds % 60 === 0
+    ? `${seconds / 60} minute${seconds === 60 ? "" : "s"}`
+    : `${seconds} second${seconds === 1 ? "" : "s"}`
 }
 
 export async function run(h: Home, argv: string[]): Promise<number> {
@@ -84,7 +95,9 @@ export async function run(h: Home, argv: string[]): Promise<number> {
   const st = style(process.stderr)
   if (!interactive()) {
     say("ask settings needs a terminal")
-    say(`Instead, set the provider's key variable, like OPENAI_API_KEY, and put {"model": "openai/gpt-5.5"} in ${h.config}`)
+    say(
+      `Instead, set the provider's key variable, like OPENAI_API_KEY, and put {"model": "openai/gpt-5.5"} in ${h.config}`,
+    )
     return 2
   }
   const spin = spinner("Loading models")
@@ -93,25 +106,45 @@ export async function run(h: Home, argv: string[]): Promise<number> {
   for (;;) {
     const cfg = config(h)
     const ids = keyed(h, c)
-    const removable = ids.filter((p) => readJSON<Auth>(h.auth, {})[p]?.api_key || readJSON<Auth>(h.auth, {})[p]?.custom || (p === "chatgpt" && signedIn(h)))
+    const removable = ids.filter(
+      (p) =>
+        readJSON<Auth>(h.auth, {})[p]?.api_key ||
+        readJSON<Auth>(h.auth, {})[p]?.custom ||
+        (p === "chatgpt" && signedIn(h)),
+    )
     let choice: string
     try {
       choice = await select("", [
-        ...(ids.length ? [
-          { label: "Default model", hint: cfg.model ? modelLabel(c, cfg.model) : "Not set", value: "default" },
-          { label: "Models", hint: cfg.models?.length ? `${cfg.models.length} selected` : "All models from connected providers", value: "models" },
-        ] : []),
+        ...(ids.length
+          ? [
+              { label: "Default model", hint: cfg.model ? modelLabel(c, cfg.model) : "Not set", value: "default" },
+              {
+                label: "Models",
+                hint: cfg.models?.length ? `${cfg.models.length} selected` : "All models from connected providers",
+                value: "models",
+              },
+            ]
+          : []),
         { label: "Connect a provider", value: "add" },
         ...(removable.length ? [{ label: "Disconnect a provider", value: "remove" }] : []),
         { label: "Task timeout", hint: timeoutLabel(cfg.timeout ?? 900), value: "timeout" },
         { label: "Done", value: "done" },
       ])
-    } catch (err) { if (err instanceof Back) return 0; throw err }
+    } catch (err) {
+      if (err instanceof Back) return 0
+      throw err
+    }
     if (choice === "done") return 0
     try {
       if (choice === "default") await chooseDefault(h, c)
       if (choice === "models") {
-        const p = ids.length === 1 ? ids[0] : await select("", ids.map((id) => ({ label: c[id].name, value: id })))
+        const p =
+          ids.length === 1
+            ? ids[0]
+            : await select(
+                "",
+                ids.map((id) => ({ label: c[id].name, value: id })),
+              )
         await chooseModels(h, c, p)
       }
       if (choice === "add") await addProvider(h, c)
@@ -119,9 +152,14 @@ export async function run(h: Home, argv: string[]): Promise<number> {
       if (choice === "timeout") {
         const n = Number(await input("Task timeout in seconds", String(cfg.timeout ?? 900)))
         if (!(n > 0 && n <= maxTimeout)) say(`${st.bold("error")}  Enter a number up to ${maxTimeout}, such as 900.`)
-        else { update(h, (x) => (x.timeout = n)); say(`Task timeout saved  ${timeoutLabel(n)}`) }
+        else {
+          update(h, (x) => (x.timeout = n))
+          say(`Task timeout saved  ${timeoutLabel(n)}`)
+        }
       }
-    } catch (err) { if (!(err instanceof Back)) throw err }
+    } catch (err) {
+      if (!(err instanceof Back)) throw err
+    }
     c = await catalog(h)
   }
 }
@@ -141,15 +179,30 @@ async function addProvider(h: Home, c: Catalog): Promise<void> {
     .sort((a, b) => rank(a.id) - rank(b.id) || a.name.localeCompare(b.name))
     .map((p) => {
       const source = credential(h, p.id, p.env)?.source
-      return { label: p.name, hint: source === "pasted key" ? "Saved API key" : source ? `From ${source.replace(/^\$/, "")}` : "API key", value: p.id }
+      return {
+        label: p.name,
+        hint: source === "pasted key" ? "Saved API key" : source ? `From ${source.replace(/^\$/, "")}` : "API key",
+        value: p.id,
+      }
     })
-  const chatgpt = { label: "ChatGPT", hint: signedIn(h) ? "Signed in" : "Use your ChatGPT subscription", value: "chatgpt" }
+  const chatgpt = {
+    label: "ChatGPT",
+    hint: signedIn(h) ? "Signed in" : "Use your ChatGPT subscription",
+    value: "chatgpt",
+  }
   const harnesses = providers(c)
     .filter((p) => c[p.id].npm === harnessMarker)
     .map((p) => ({ label: p.name, hint: `Uses your ${p.name} sign-in`, value: p.id }))
-  const provider = await select("Connect a provider", [chatgpt, ...harnesses, ...items, {
-    label: "Custom OpenAI-compatible endpoint", hint: "Enter an endpoint and model IDs", value: customChoice,
-  }])
+  const provider = await select("Connect a provider", [
+    chatgpt,
+    ...harnesses,
+    ...items,
+    {
+      label: "Custom OpenAI-compatible endpoint",
+      hint: "Enter an endpoint and model IDs",
+      value: customChoice,
+    },
+  ])
   if (provider === customChoice) return addCustomProvider(h, c)
   if (c[provider]?.npm === harnessMarker) {
     const st = style(process.stderr)
@@ -185,10 +238,21 @@ async function addProvider(h: Home, c: Catalog): Promise<void> {
 /** Add a manually described Chat Completions endpoint and verify it before saving. */
 async function addCustomProvider(h: Home, c: Catalog): Promise<void> {
   const name = (await input("Provider name")).trim()
-  if (!name) { say("Provider name cannot be empty"); return }
+  if (!name) {
+    say("Provider name cannot be empty")
+    return
+  }
   let provider: string
-  try { provider = customID(name) } catch (err) { say((err as Error).message); return }
-  if (c[provider]) { say(`${name} already exists; disconnect it first, or use a different name.`); return }
+  try {
+    provider = customID(name)
+  } catch (err) {
+    say((err as Error).message)
+    return
+  }
+  if (c[provider]) {
+    say(`${name} already exists; disconnect it first, or use a different name.`)
+    return
+  }
 
   const rawURL = await input("API endpoint (base URL)")
   let baseURL: string
@@ -196,15 +260,25 @@ async function addCustomProvider(h: Home, c: Catalog): Promise<void> {
   try {
     baseURL = customBaseURL(rawURL, false)
     models = customModelIDs(await input("Model IDs (comma-separated)"))
-  } catch (err) { say((err as Error).message); return }
+  } catch (err) {
+    say((err as Error).message)
+    return
+  }
   const key = await secret("API key (leave blank if not required)")
-  try { baseURL = customBaseURL(rawURL, !!key) }
-  catch (err) { say((err as Error).message); return }
+  try {
+    baseURL = customBaseURL(rawURL, !!key)
+  } catch (err) {
+    say((err as Error).message)
+    return
+  }
 
   const custom = { id: provider, name, baseURL, models }
   const candidates = { ...c, ...customEntry(custom) }
   const problem = await check(find(candidates, `${provider}/${models[0]}`), key, baseURL)
-  if (problem) { say(`${style(process.stderr).bold("error")}  Endpoint check failed: ${problem}`); return }
+  if (problem) {
+    say(`${style(process.stderr).bold("error")}  Endpoint check failed: ${problem}`)
+    return
+  }
 
   const auth = readJSON<Auth>(h.auth, {})
   auth[provider] = { ...(key ? { api_key: key } : {}), base_url: baseURL, custom: { name, models } }
@@ -239,10 +313,14 @@ async function signIn(h: Home): Promise<boolean> {
       say("Open this link in your browser:")
       say(attempt.url)
       say("")
-      say(forward
-        ? "With the port forwarded, signing in finishes here by itself."
-        : "After signing in, your browser lands on a 127.0.0.1 page that cannot load.")
-      say(`${forward ? "Without it, the browser ends on a 127.0.0.1 page that cannot load: copy" : "Copy"} that page's full address and paste it below.`)
+      say(
+        forward
+          ? "With the port forwarded, signing in finishes here by itself."
+          : "After signing in, your browser lands on a 127.0.0.1 page that cannot load.",
+      )
+      say(
+        `${forward ? "Without it, the browser ends on a 127.0.0.1 page that cannot load: copy" : "Copy"} that page's full address and paste it below.`,
+      )
     } else {
       say("Your browser is opening. If needed, open this link:")
       say(attempt.url)
@@ -275,7 +353,9 @@ function open(url: string): boolean {
   const command = process.platform === "darwin" ? "open" : process.platform === "linux" ? "xdg-open" : undefined
   if (!command) return false
   try {
-    spawn(command, [url], { detached: true, stdio: "ignore" }).on("error", () => {}).unref()
+    spawn(command, [url], { detached: true, stdio: "ignore" })
+      .on("error", () => {})
+      .unref()
     return true
   } catch {
     return false
@@ -312,7 +392,9 @@ async function paste(h: Home, c: Catalog, provider: string): Promise<boolean> {
 /** Asks which of a provider's models to use, and saves the choice. */
 async function chooseModels(h: Home, c: Catalog, provider: string) {
   const models = usable(c, provider)
-  const mine = (config(h).models ?? []).filter((m) => m.startsWith(provider + "/")).map((m) => m.slice(provider.length + 1))
+  const mine = (config(h).models ?? [])
+    .filter((m) => m.startsWith(provider + "/"))
+    .map((m) => m.slice(provider.length + 1))
   const start = mine.length
     ? mine
     : provider === "chatgpt"
@@ -321,9 +403,16 @@ async function chooseModels(h: Home, c: Catalog, provider: string) {
         ? models.map((m) => m.id)
         : (suggested[provider] ?? []).filter((id) => models.some((m) => m.id === id))
   const ordered = [...models.filter((m) => start.includes(m.id)), ...models.filter((m) => !start.includes(m.id))]
-  const chosen = await multi("", ordered.map((m) => ({ label: m.name, detail: c[provider].name, value: m.id })), start)
+  const chosen = await multi(
+    "",
+    ordered.map((m) => ({ label: m.name, detail: c[provider].name, value: m.id })),
+    start,
+  )
   update(h, (x) => {
-    x.models = [...(x.models ?? []).filter((m) => !m.startsWith(provider + "/")), ...chosen.map((id) => `${provider}/${id}`)]
+    x.models = [
+      ...(x.models ?? []).filter((m) => !m.startsWith(provider + "/")),
+      ...chosen.map((id) => `${provider}/${id}`),
+    ]
     if (x.model && !x.models.includes(x.model) && x.model.startsWith(provider + "/")) delete x.model
   })
   if (!config(h).model && config(h).models?.length) await chooseDefault(h, c)
@@ -337,21 +426,44 @@ async function chooseDefault(h: Home, c: Catalog) {
     const slash = name.indexOf("/")
     return c[name.slice(0, slash)]?.models[name.slice(slash + 1)]?.name ?? name
   }
-  const first = cfg.model ? names.indexOf(cfg.model) : names.findIndex((n) => suggested[n.split("/")[0]]?.[0] === n.slice(n.indexOf("/") + 1))
-  if (!names.length) { say("No models available from connected providers. Refresh the catalog with ask models --refresh, or connect another provider."); return }
-  const model = await select("Default model", names.map((n) => {
-    const provider = n.slice(0, n.indexOf("/"))
-    return { label: label(n), detail: c[provider]?.name ?? provider, value: n }
-  }), Math.max(0, first))
+  const first = cfg.model
+    ? names.indexOf(cfg.model)
+    : names.findIndex((n) => suggested[n.split("/")[0]]?.[0] === n.slice(n.indexOf("/") + 1))
+  if (!names.length) {
+    say(
+      "No models available from connected providers. Refresh the catalog with ask models --refresh, or connect another provider.",
+    )
+    return
+  }
+  const model = await select(
+    "Default model",
+    names.map((n) => {
+      const provider = n.slice(0, n.indexOf("/"))
+      return { label: label(n), detail: c[provider]?.name ?? provider, value: n }
+    }),
+    Math.max(0, first),
+  )
   update(h, (x) => (x.model = model))
 }
 
 async function removeProvider(h: Home, c: Catalog, removable: string[]) {
   const st = style(process.stderr)
-  const p = await select("Disconnect a provider", removable.map((id) => ({ label: c[id].name, value: id })))
-  if (!(await confirm(`Remove ${c[p].name}'s saved ${p === "chatgpt" ? "sign-in" : "API key"} and model selections?`, false))) return
+  const p = await select(
+    "Disconnect a provider",
+    removable.map((id) => ({ label: c[id].name, value: id })),
+  )
+  if (
+    !(await confirm(
+      `Remove ${c[p].name}'s saved ${p === "chatgpt" ? "sign-in" : "API key"} and model selections?`,
+      false,
+    ))
+  )
+    return
   if (p === "chatgpt") {
-    if (!(await signOut(h))) say(`${st.bold("note")}  Signed out here, but OpenAI didn't confirm it; disconnect Ask in ChatGPT's settings to be sure`)
+    if (!(await signOut(h)))
+      say(
+        `${st.bold("note")}  Signed out here, but OpenAI didn't confirm it; disconnect Ask in ChatGPT's settings to be sure`,
+      )
   } else {
     const auth = readJSON<Auth>(h.auth, {})
     delete auth[p]
@@ -361,7 +473,11 @@ async function removeProvider(h: Home, c: Catalog, removable: string[]) {
     x.models = x.models?.filter((m) => !m.startsWith(p + "/"))
     if (x.model?.startsWith(p + "/")) delete x.model
   })
-  say(p === "chatgpt" ? "Signed out of ChatGPT on this device" : `Removed the saved ${c[p].name} API key and model selections`)
+  say(
+    p === "chatgpt"
+      ? "Signed out of ChatGPT on this device"
+      : `Removed the saved ${c[p].name} API key and model selections`,
+  )
   const remaining = credential(h, p, c[p].env ?? [])
   if (remaining) say(`Still available through ${remaining.source}`)
   if (!config(h).model && keyed(h, c).length) await chooseDefault(h, c)
@@ -381,7 +497,8 @@ export async function check(model: Model, key: Key, baseURL?: string): Promise<s
     })
     return undefined
   } catch (err) {
-    if (err instanceof ProviderError && (err.status === 401 || err.status === 403)) return `The key was refused: ${err.message}`
+    if (err instanceof ProviderError && (err.status === 401 || err.status === 403))
+      return `The key was refused: ${err.message}`
     return `The check failed: ${(err as Error).message}`
   }
 }

@@ -17,7 +17,10 @@ function git(dir: string, args: string[], input?: string, required = false): str
     }).toString()
   } catch (err) {
     if (required && !/not a git repository/i.test(String((err as { stderr?: Buffer }).stderr ?? "")))
-      throw new Error(`cannot inspect Git state in ${dir}; check Git installation, repository ownership and configuration`, { cause: err })
+      throw new Error(
+        `cannot inspect Git state in ${dir}; check Git installation, repository ownership and configuration`,
+        { cause: err },
+      )
     return undefined
   }
 }
@@ -46,14 +49,19 @@ function hashes(root: string, paths: string[]): Map<string, string> {
     let value = ""
     try {
       const info = lstatSync(join(root, p))
-      if (info.isSymbolicLink()) value = `120000:${createHash("sha256").update(readlinkSync(join(root, p))).digest("hex")}`
+      if (info.isSymbolicLink())
+        value = `120000:${createHash("sha256")
+          .update(readlinkSync(join(root, p)))
+          .digest("hex")}`
       else if (info.isFile()) {
         const hash = createHash("sha256")
         const fd = openSync(join(root, p), "r")
         try {
           const buffer = Buffer.allocUnsafe(64 * 1024)
           for (let n; (n = readSync(fd, buffer, 0, buffer.length, null)) > 0;) hash.update(buffer.subarray(0, n))
-        } finally { closeSync(fd) }
+        } finally {
+          closeSync(fd)
+        }
         value = `${info.mode & 0o111 ? "100755" : "100644"}:${hash.digest("hex")}`
       }
     } catch {}
@@ -63,7 +71,7 @@ function hashes(root: string, paths: string[]): Map<string, string> {
 }
 
 /** The state of a checkout before a turn: HEAD and its working files, hashed. */
-export type Snapshot = { root: string; head: string; files: Map<string, string> }
+type Snapshot = { root: string; head: string; files: Map<string, string> }
 
 export type Change = { path: string; change: "added" | "modified" | "deleted" }
 
@@ -97,7 +105,7 @@ export function changes(before: Snapshot): { changes: Change[]; commits: number 
 }
 
 /** A task's worktree: the checkout, its branch, and the folder the task works in inside it. */
-export type Worktree = { path: string; branch: string; dir: string }
+type Worktree = { path: string; branch: string; dir: string }
 
 /** A short name from a prompt's first words, like "add-rate-limiting-login". */
 export function slug(prompt: string): string {
@@ -148,7 +156,9 @@ export function worktree(dir: string, name: string, under: string): Worktree {
     }
     if (git(root, ["worktree", "add", "-b", branch, path, "HEAD"]) === undefined) {
       // Git may have partially populated it. Keep that data and identify it for recovery.
-      try { rmdirSync(path) } catch {}
+      try {
+        rmdirSync(path)
+      } catch {}
       throw new Error(`git could not create a worktree for ${root}; inspect ${path} and ${branch} before retrying`)
     }
     return { path, branch, dir: prefix ? join(path, prefix) : path }

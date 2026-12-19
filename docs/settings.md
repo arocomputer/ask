@@ -114,9 +114,8 @@ By default a subagent in Ask's own loop calls its tools directly. To have it wri
 over them instead, add `"codemode": true` to `~/.ask/config.json`. This is a config-only
 boolean, off unless set, with no per-task override. New turns take the setting; a turn
 that was interrupted continues the way it started. Claude Code and Codex are not affected.
-[Sessions](sessions.md#code-mode) describes what a script can do, and
-[the benchmark report](../bench/reports/2026-11-codemode.md) what it changed: fewer turns and
-tokens on every model tried, and less thorough diff reviews on one.
+[Sessions](sessions.md#code-mode) describes what a script can do. In our tests it took fewer
+turns and tokens on every model tried, and one model reviewed diffs less thoroughly.
 
 The evaluator that runs the scripts is always confined, even with `"sandbox": false`. On Linux
 it needs working bubblewrap, Landlock and the `ask.sandbox` helper; `ask doctor` checks it

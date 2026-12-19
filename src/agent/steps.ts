@@ -52,11 +52,16 @@ export function steps(messages: Message[], turn: number, actions: Action[] = [])
   for (const [at, m] of messages.entries()) {
     if (m.role === "user") n++
     else if (n !== turn) continue
-    else if (m.role === "assistant") for (const [script, c] of m.calls.entries()) {
-      const nested = c.name === "execute" ? byPosition.get(`${at}:${script}`) : undefined
-      if (!nested?.length) out.push(describe(c.name, c.arguments))
-      else for (const a of nested) out.push(clean(a.label + (a.state === "started" ? " (outcome unknown)" : a.state === "failed" ? " (failed)" : "")))
-    }
+    else if (m.role === "assistant")
+      for (const [script, c] of m.calls.entries()) {
+        const nested = c.name === "execute" ? byPosition.get(`${at}:${script}`) : undefined
+        if (!nested?.length) out.push(describe(c.name, c.arguments))
+        else
+          for (const a of nested)
+            out.push(
+              clean(a.label + (a.state === "started" ? " (outcome unknown)" : a.state === "failed" ? " (failed)" : "")),
+            )
+      }
     else if (m.role === "tool" && m.output.startsWith("error:")) out.push(clean(m.output.split("\n")[0]))
   }
   return out

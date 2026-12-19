@@ -1,4 +1,4 @@
-# Architecture
+# Source map
 
 ask is TypeScript with one runtime dependency (`@arocomputer/ai`), on Node 24 or Bun. It turns a JSON request into
 sessions, runs each turn in a detached worker, and records what happened. The worker runs ask's
@@ -7,20 +7,20 @@ own agent loop against a model provider.
 `src/` is in layers, lowest first; a file imports only from its own layer and those below it,
 which `test/rules.test.ts` checks. `test/` mirrors `src/`, one file per area.
 
-| Layer | Holds |
-| --- | --- |
-| `base/` | Nothing particular to ask: `home` (the folder, its files and their shapes), `term`, `input`, `git`, `version` |
-| `providers/` | Model selection and cache (`catalog`), model connections and retries (`client`), private ChatGPT account storage and locking (`chatgpt`). Aro AI handles protocols and OAuth exchanges. |
-| `sandbox/` | Confining tools: `policy` (what they may touch), `linux` (ask.sandbox and bubblewrap), `macos` (Seatbelt), `address` (public-address checks), `confine` (per-turn execution), `evaluate` and `wire` (the Code Mode QuickJS child and its message frames) |
-| `agent/` | ask's own loop: `loop`, `code` (Code Mode catalog and broker), `tools`, `fetch`, `search` (ask's own web search: DuckDuckGo, its lite page, Mwmbl, Wikipedia), `system` (the prompt), `steps` (a turn's steps in a few words) |
-| `harnesses/` | Other agents: `harness` (the contract, running a CLI, history handoff, loading extensions), `claude`, `codex`, `extensions` (what is on, the calling conversation), `skill` |
-| `sessions/` | A request's life: `protocol` (the agent interface), `store` (session folders, turns, the lock), `worker` (running a turn, detached), `models` (which model and key a task uses) |
-| `commands/` | What people run: `settings`, `doctor`, `models`, `sessions`, `show`, `tools`, `install`, `remove`, and `command`, their shared shape |
-| `cli.ts`, `index.ts` | The entry points: the command, and the library |
+| Layer                | Holds                                                                                                                                                                                                                                                    |
+| -------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `base/`              | Nothing particular to ask: `home` (the folder, its files and their shapes), `term`, `input`, `git`, `version`                                                                                                                                            |
+| `providers/`         | Model selection and cache (`catalog`), model connections and retries (`client`), private ChatGPT account storage and locking (`chatgpt`). Aro AI handles protocols and OAuth exchanges.                                                                  |
+| `sandbox/`           | Confining tools: `policy` (what they may touch), `linux` (ask.sandbox and bubblewrap), `macos` (Seatbelt), `address` (public-address checks), `confine` (per-turn execution), `evaluate` and `wire` (the Code Mode QuickJS child and its message frames) |
+| `agent/`             | ask's own loop: `loop`, `code` (Code Mode catalog and broker), `tools`, `fetch`, `search` (ask's own web search: DuckDuckGo, its lite page, Mwmbl, Wikipedia), `system` (the prompt), `steps` (a turn's steps in a few words)                            |
+| `harnesses/`         | Other agents: `harness` (the contract, running a CLI, history handoff, loading extensions), `claude`, `codex`, `extensions` (what is on, the calling conversation), `skill`                                                                              |
+| `sessions/`          | A request's life: `protocol` (the agent interface), `store` (session folders, turns, the lock), `worker` (running a turn, detached), `models` (which model and key a task uses)                                                                          |
+| `commands/`          | What people run: `settings`, `doctor`, `models`, `sessions`, `show`, `tools`, `install`, `remove`, and `command`, their shared shape                                                                                                                     |
+| `cli.ts`, `index.ts` | The entry points: the command, and the library                                                                                                                                                                                                           |
 
 `native/sandbox.c` is the one file that isn't TypeScript: the Linux sandbox helper, built into
 `native/build/` (from source in a checkout, by `zig cc` for releases). The sandbox's design is
-[sandbox.md](sandbox.md).
+[docs/sandbox.md](../docs/sandbox.md).
 
 ## Model replies
 
@@ -66,8 +66,8 @@ uses that set too; it never exposes a capability unavailable to the current turn
 crosses the bridge as bounded text, with a tool's fields beside it when it declares any, and
 becomes one value in the evaluator that reads as the text and carries the fields. The guest
 side is deliberately forgiving (console output, a fallback when nothing is returned, errors
-with lines and signatures), because the transcripts in `bench/reports` showed about one script
-in five lost to a mistake the runtime could absorb or explain.
+with lines and signatures), because in testing about one script in five was lost to a mistake
+the runtime could absorb or explain.
 Inline entries use compact argument signatures; discovery returns the full JSON Schema.
 For a likely diff review, the catalog adds a short recipe only if Git is permitted.
 This follows the catalog-and-permission split in
@@ -78,7 +78,7 @@ directly. Both paths share the tools, their argument checks, and the repair of m
 
 ## Rules the layout keeps
 
-[`test/rules.test.ts`](../../test/rules.test.ts) checks these on every change:
+[`test/rules.test.ts`](../test/rules.test.ts) checks these on every change:
 
 - **One runtime dependency.** Only the provider layer imports `@arocomputer/ai`.
   The rest of the engine imports Node built-ins and local modules, and nothing particular to
@@ -96,20 +96,3 @@ Two more are kept by tests and review:
 - **Grow by need.** A new tool, request field or setting arrives with the use that needs it.
 - **The request protocol changes carefully.** New fields are free; changing or removing one breaks
   every agent that uses it.
-
-## Trying a development build
-
-```sh
-bun install
-bun src/cli.ts doctor      # or node src/cli.ts
-bun run check && bun run lint && bun run test  # types, lint, then the tests under Node and Bun
-```
-
-Only changing the engine needs `bun run bundle:quickjs` (after `bun install`); review the lockfile
-and license notices when updating it. The host policy and broker are reviewed and tested separately
-from this dependency.
-
-Set `ASK_HOME` to a scratch folder to keep a development build away from your sessions.
-`bun run test` ignores global/system Git configuration so fixture worktrees do not inherit user or
-runner checkout filters. Individual test commands can use `GIT_CONFIG_GLOBAL=/dev/null
-GIT_CONFIG_NOSYSTEM=1` for the same isolation; repository-local security tests still apply.

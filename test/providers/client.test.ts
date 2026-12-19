@@ -11,7 +11,10 @@ describe("retries", () => {
     const fake = await serve("chat", [{ status: 503, error: "busy" }, { text: "ok" }])
     try {
       const heard: number[] = []
-      const p = withRetries(chat({ baseURL: fake.url, key: "k" }), (n, e) => heard.push(e.status), { budget: 10_000, slow: 5_000 })
+      const p = withRetries(chat({ baseURL: fake.url, key: "k" }), (_, e) => heard.push(e.status), {
+        budget: 10_000,
+        slow: 5_000,
+      })
       const r = await p.complete(req)
       assert.equal(r.message.text, "ok")
       assert.deepEqual(heard, [503])
@@ -22,7 +25,12 @@ describe("retries", () => {
 
   test("a provider asking to wait longer than the retry budget is not retried early", async () => {
     let calls = 0
-    const limited = { complete: async () => { calls++; throw new ProviderError("limited", 429, "", 3600) } }
+    const limited = {
+      complete: async () => {
+        calls++
+        throw new ProviderError("limited", 429, "", 3600)
+      },
+    }
     await assert.rejects(withRetries(limited, undefined, { budget: 10_000, slow: 5_000 }).complete(req), /limited/)
     assert.equal(calls, 1)
   })

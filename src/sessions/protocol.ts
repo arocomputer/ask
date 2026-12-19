@@ -12,7 +12,29 @@ import { resolve as absolute } from "node:path"
 import { checkConfig, maxTimeout, readJSON, type Config, type Home } from "../base/home.ts"
 import { resolve as model } from "./models.ts"
 import type { Failure } from "../agent/loop.ts"
-import { active, alive, claim, create, generation, latest, list, lock, now, open, reload, running, save, scoped, status, transcript, unlock, worker, type Change, type Session, type State } from "./store.ts"
+import {
+  active,
+  alive,
+  claim,
+  create,
+  generation,
+  latest,
+  list,
+  lock,
+  now,
+  open,
+  reload,
+  running,
+  save,
+  scoped,
+  status,
+  transcript,
+  unlock,
+  worker,
+  type Change,
+  type Session,
+  type State,
+} from "./store.ts"
 import { parent } from "../harnesses/extensions.ts"
 import { support } from "../sandbox/confine.ts"
 import { activity, steps } from "../agent/steps.ts"
@@ -87,7 +109,17 @@ EXAMPLE
   EOF
 `
 
-export type Task = { prompt: string; model?: string; write?: boolean; worktree?: boolean; dir?: string; effort?: string; schema?: object; timeout?: number; tools?: string[] }
+export type Task = {
+  prompt: string
+  model?: string
+  write?: boolean
+  worktree?: boolean
+  dir?: string
+  effort?: string
+  schema?: object
+  timeout?: number
+  tools?: string[]
+}
 
 export type Request =
   | { start: Task[]; wait?: number }
@@ -147,32 +179,42 @@ export async function handle(h: Home, request: unknown): Promise<Response> {
     return fragile ? { tasks, hint: fragileHint } : { tasks }
   } catch (err) {
     const e = err as Invalid
-    return { error: { message: e.message, ...(e.hint ? { hint: e.hint } : {}) }, ...(e.started?.length ? { tasks: e.started.map(result) } : {}) }
+    return {
+      error: { message: e.message, ...(e.hint ? { hint: e.hint } : {}) },
+      ...(e.started?.length ? { tasks: e.started.map(result) } : {}),
+    }
   }
 }
 
 async function carry(h: Home, r: unknown): Promise<Result[]> {
-  if (!r || typeof r !== "object" || Array.isArray(r)) throw new Invalid("a request is one JSON object", '{"start": [{"prompt": "..."}]}')
+  if (!r || typeof r !== "object" || Array.isArray(r))
+    throw new Invalid("a request is one JSON object", '{"start": [{"prompt": "..."}]}')
   const req = r as Record<string, unknown>
   const op = ops.filter((k) => k in req)
-  if (op.length !== 1) throw new Invalid(`a request holds exactly one of ${ops.join(", ")}`, '{"start": [{"prompt": "..."}]}')
+  if (op.length !== 1)
+    throw new Invalid(`a request holds exactly one of ${ops.join(", ")}`, '{"start": [{"prompt": "..."}]}')
   const wait = seconds(req.wait, "wait")
   switch (op[0]) {
     case "start": {
       only(req, ["start", "wait"])
-      if (!Array.isArray(req.start) || !req.start.length) throw new Invalid("start takes a list of tasks", '{"start": [{"prompt": "..."}]}')
+      if (!Array.isArray(req.start) || !req.start.length)
+        throw new Invalid("start takes a list of tasks", '{"start": [{"prompt": "..."}]}')
       const tasks = req.start.map((t, i) => task(t, `start[${i}]`))
       const ready: { t: Task; dir: string; model: string }[] = []
       for (const [i, t] of tasks.entries()) {
         const dir = folder(t.dir, `start[${i}]`)
-        if (t.worktree && !top(dir)) throw new Invalid(`start[${i}].worktree needs a git repository, and ${dir} is not in one`)
+        if (t.worktree && !top(dir))
+          throw new Invalid(`start[${i}].worktree needs a git repository, and ${dir} is not in one`)
         ready.push({ t, dir, model: await chosen(h, t.model, t.tools) })
       }
       const started: Session[] = []
       try {
         for (const r of ready) started.push(begin(h, r.t, r.dir, r.model))
       } catch (err) {
-        const failure = new Invalid((err as Error).message, "some tasks may already have started; collect the returned task ids")
+        const failure = new Invalid(
+          (err as Error).message,
+          "some tasks may already have started; collect the returned task ids",
+        )
         failure.started = started
         throw failure
       }
@@ -180,24 +222,36 @@ async function carry(h: Home, r: unknown): Promise<Result[]> {
     }
     case "collect": {
       only(req, ["collect", "wait"])
-      return collect(ids(req.collect, "collect").map((id) => find(h, id)), wait ?? 600)
+      return collect(
+        ids(req.collect, "collect").map((id) => find(h, id)),
+        wait ?? 600,
+      )
     }
     case "continue": {
       only(req, ["continue", "wait", ...taskKeys.filter((k) => k !== "dir" && k !== "worktree")])
-      if (typeof req.continue !== "string") throw new Invalid("continue takes a session id", '{"continue": "k3f9a2", "prompt": "..."}')
+      if (typeof req.continue !== "string")
+        throw new Invalid("continue takes a session id", '{"continue": "k3f9a2", "prompt": "..."}')
       const found = find(h, req.continue)
       if (found.worktree && !present(found.worktree))
-        throw new Invalid(`${found.id} worked in the worktree ${found.worktree.path}, which is gone`, "start a new task instead")
+        throw new Invalid(
+          `${found.id} worked in the worktree ${found.worktree.path}, which is gone`,
+          "start a new task instead",
+        )
       let s = lost(found) ?? reload(found)
       let last = latest(s)
       let dead = running(latest(s)) && !alive(s)
       if (!dead && running(latest(s))) throw new Invalid(`${s.id} is still running`, `{"collect": ["${s.id}"]} first`)
       // A worker saves its result just before it lets go of the turn, so give it a moment.
-      for (const end = Date.now() + 5000; !dead && active(s) && Date.now() < end; ) await new Promise((ok) => setTimeout(ok, 20))
+      for (const end = Date.now() + 5000; !dead && active(s) && Date.now() < end;)
+        await new Promise((ok) => setTimeout(ok, 20))
       const { continue: _, wait: __, ...rest } = req
       if (rest.prompt === undefined) {
         only(rest, [], "continue without a prompt")
-        if (last.state === "succeeded") throw new Invalid(`${s.id} finished; give it a prompt for its next turn`, `{"continue": "${s.id}", "prompt": "..."}`)
+        if (last.state === "succeeded")
+          throw new Invalid(
+            `${s.id} finished; give it a prompt for its next turn`,
+            `{"continue": "${s.id}", "prompt": "..."}`,
+          )
         resume(s)
         return wait === undefined ? [result(reload(s))] : collect([s], wait)
       }
@@ -212,7 +266,11 @@ async function carry(h: Home, r: unknown): Promise<Result[]> {
       last = latest(s)
       dead = running(latest(s))
       if (dead) {
-        Object.assign(last, { state: "failed", finished: now(), error: { message: "the worker stopped before the turn finished" } })
+        Object.assign(last, {
+          state: "failed",
+          finished: now(),
+          error: { message: "the worker stopped before the turn finished" },
+        })
         delete last.retry
       }
       s.turns.push({
@@ -253,7 +311,8 @@ async function carry(h: Home, r: unknown): Promise<Result[]> {
     case "sessions": {
       only(req, ["sessions"])
       const o = req.sessions
-      if (!o || typeof o !== "object" || Array.isArray(o)) throw new Invalid("sessions takes an object", '{"sessions": {}}')
+      if (!o || typeof o !== "object" || Array.isArray(o))
+        throw new Invalid("sessions takes an object", '{"sessions": {}}')
       only(o as Record<string, unknown>, ["all"], "sessions")
       const all = (o as { all?: unknown }).all
       if (all !== undefined && typeof all !== "boolean") throw new Invalid("sessions.all must be true or false")
@@ -311,7 +370,6 @@ async function collect(sessions: Session[], wait: number): Promise<Result[]> {
   }
 }
 
-
 /**
  * The session freshly read, when its latest turn is marked running but no worker is running
  * it. The record is read again after checking the worker, since a worker saves its outcome
@@ -331,8 +389,13 @@ function lost(s: Session): Session | undefined {
 function resume(s: Session) {
   if (active(s) || !claim(s)) return
   const fresh = reload(s)
-  if (fresh.turns.length !== s.turns.length || latest(fresh).state === "succeeded" || active(fresh) ||
-      generation(latest(fresh)) !== generation(latest(s))) return
+  if (
+    fresh.turns.length !== s.turns.length ||
+    latest(fresh).state === "succeeded" ||
+    active(fresh) ||
+    generation(latest(fresh)) !== generation(latest(s))
+  )
+    return
   s = fresh
   lock(s)
   const t = latest(s)
@@ -349,7 +412,8 @@ function resume(s: Session) {
 /** A task's working directory, made absolute; it must exist. */
 function folder(dir: string | undefined, where: string): string {
   const full = absolute(dir ?? ".")
-  if (!statSync(full, { throwIfNoEntry: false })?.isDirectory()) throw new Invalid(`${where}.dir ${JSON.stringify(dir)} is not a directory`)
+  if (!statSync(full, { throwIfNoEntry: false })?.isDirectory())
+    throw new Invalid(`${where}.dir ${JSON.stringify(dir)} is not a directory`)
   return full
 }
 
@@ -407,10 +471,11 @@ async function stop(s: Session): Promise<Session> {
   if (!running(latest(s))) return s
   if (!claim(s)) throw new Invalid(`${s.id} is changing; retry stop after collecting it`)
   let pid = worker(s)
-  for (const end = Date.now() + 20_000; !pid && active(s) && Date.now() < end; pid = worker(s)) await new Promise((ok) => setTimeout(ok, 50))
+  for (const end = Date.now() + 20_000; !pid && active(s) && Date.now() < end; pid = worker(s))
+    await new Promise((ok) => setTimeout(ok, 50))
   if (!pid && active(s)) throw new Invalid(`${s.id} is still starting; retry stop`)
   const gone = async (ms: number) => {
-    for (const end = Date.now() + ms; Date.now() < end; ) {
+    for (const end = Date.now() + ms; Date.now() < end;) {
       if (!worker(s)) return true
       await new Promise((ok) => setTimeout(ok, 50))
     }
@@ -452,7 +517,10 @@ async function chosen(h: Home, name: string | undefined, capabilities?: string[]
     throw new Invalid((err as Error).message)
   }
   if (m.protocol === "harness" && capabilities !== undefined)
-    throw new Invalid("a tools allowlist requires a built-in ask model", "choose a provider model that runs in ask's loop, or start a separate task without the allowlist")
+    throw new Invalid(
+      "a tools allowlist requires a built-in ask model",
+      "choose a provider model that runs in ask's loop, or start a separate task without the allowlist",
+    )
   if (m.protocol !== "harness" && readJSON<Config>(h.config, {}).sandbox !== false) {
     const can = support()
     if (!can.ok) throw new Invalid(`built-in tasks need a sandbox, and ${can.detail}`, can.fix)
@@ -477,26 +545,41 @@ function task(v: unknown, where: string): Task {
   const t = v as Record<string, unknown>
   only(t, taskKeys, where)
   if (typeof t.prompt !== "string" || !t.prompt.trim()) throw new Invalid(`${where} needs a prompt`)
-  if (t.worktree !== undefined && typeof t.worktree !== "boolean") throw new Invalid(`${where}.worktree must be true or false`)
-  for (const k of ["model", "dir", "effort"]) if (t[k] !== undefined && typeof t[k] !== "string") throw new Invalid(`${where}.${k} must be a string`)
-  if (typeof t.effort === "string" && !/^[a-z]{1,16}$/.test(t.effort)) throw new Invalid(`${where}.effort is a word like low, medium or high`)
+  if (t.worktree !== undefined && typeof t.worktree !== "boolean")
+    throw new Invalid(`${where}.worktree must be true or false`)
+  for (const k of ["model", "dir", "effort"])
+    if (t[k] !== undefined && typeof t[k] !== "string") throw new Invalid(`${where}.${k} must be a string`)
+  if (typeof t.effort === "string" && !/^[a-z]{1,16}$/.test(t.effort))
+    throw new Invalid(`${where}.effort is a word like low, medium or high`)
   if (t.write !== undefined && typeof t.write !== "boolean") throw new Invalid(`${where}.write must be true or false`)
-  if (t.tools !== undefined && (!Array.isArray(t.tools) || t.tools.length > 100 || !t.tools.every((n) => typeof n === "string" && n.length <= 128 && n.trim() === n && n !== "")))
+  if (
+    t.tools !== undefined &&
+    (!Array.isArray(t.tools) ||
+      t.tools.length > 100 ||
+      !t.tools.every((n) => typeof n === "string" && n.length <= 128 && n.trim() === n && n !== ""))
+  )
     throw new Invalid(`${where}.tools must be a list of up to 100 tool names`)
-  if (t.schema !== undefined && (!t.schema || typeof t.schema !== "object" || Array.isArray(t.schema))) throw new Invalid(`${where}.schema must be a JSON Schema object`)
+  if (t.schema !== undefined && (!t.schema || typeof t.schema !== "object" || Array.isArray(t.schema)))
+    throw new Invalid(`${where}.schema must be a JSON Schema object`)
   const timeout = seconds(t.timeout, `${where}.timeout`)
   if (timeout === 0) throw new Invalid(`${where}.timeout must be more than 0 seconds`)
-  if (timeout !== undefined && timeout > maxTimeout) throw new Invalid(`${where}.timeout must be at most ${maxTimeout} seconds`)
+  if (timeout !== undefined && timeout > maxTimeout)
+    throw new Invalid(`${where}.timeout must be at most ${maxTimeout} seconds`)
   return { ...(t as Task), prompt: t.prompt.trim(), timeout }
 }
 
 function only(o: Record<string, unknown>, allowed: string[], where = "the request") {
   const extra = Object.keys(o).filter((k) => !allowed.includes(k))
-  if (extra.length) throw new Invalid(`${where} has unknown ${extra.length > 1 ? "keys" : "key"} ${extra.join(", ")}`, `it takes ${allowed.join(", ")}`)
+  if (extra.length)
+    throw new Invalid(
+      `${where} has unknown ${extra.length > 1 ? "keys" : "key"} ${extra.join(", ")}`,
+      `it takes ${allowed.join(", ")}`,
+    )
 }
 
 function ids(v: unknown, op: string): string[] {
-  if (!Array.isArray(v) || !v.length || !v.every((x) => typeof x === "string")) throw new Invalid(`${op} takes a list of session ids`, `{"${op}": ["k3f9a2"]}`)
+  if (!Array.isArray(v) || !v.length || !v.every((x) => typeof x === "string"))
+    throw new Invalid(`${op} takes a list of session ids`, `{"${op}": ["k3f9a2"]}`)
   return v
 }
 

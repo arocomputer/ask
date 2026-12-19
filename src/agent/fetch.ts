@@ -11,7 +11,8 @@ import { askInstructions, askPrompt, type Ask } from "./context.ts"
 import type { Tool } from "./tools.ts"
 
 /** A string argument, trimmed, or undefined. */
-const str = (args: Record<string, unknown>, k: string) => (typeof args[k] === "string" ? (args[k] as string).trim() : undefined)
+const str = (args: Record<string, unknown>, k: string) =>
+  typeof args[k] === "string" ? (args[k] as string).trim() : undefined
 const downloadLimit = 2 * 1024 * 1024
 /** Characters of a page per call; a long page is read on with `offset`, so a model reads only as far as it needs. */
 const textLimit = 16 * 1024
@@ -37,7 +38,12 @@ async function get(url: URL, signal?: AbortSignal, form?: string): Promise<Incom
           host: url.host,
           "user-agent": "ask (https://github.com/arocomputer/ask)",
           accept: "text/html, text/plain, application/json, */*;q=0.5",
-          ...(form === undefined ? {} : { "content-type": "application/x-www-form-urlencoded", "content-length": String(Buffer.byteLength(form)) }),
+          ...(form === undefined
+            ? {}
+            : {
+                "content-type": "application/x-www-form-urlencoded",
+                "content-length": String(Buffer.byteLength(form)),
+              }),
         },
         signal,
         timeout: 30_000,
@@ -53,8 +59,24 @@ async function get(url: URL, signal?: AbortSignal, form?: string): Promise<Incom
 /** HTML as readable text: no scripts, styles or tags, entities decoded, blank runs collapsed. */
 export function text(html: string): string {
   const entities: Record<string, string> = {
-    amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: " ", mdash: "—", ndash: "–", hellip: "…",
-    lsquo: "‘", rsquo: "’", ldquo: "“", rdquo: "”", middot: "·", copy: "©", reg: "®", trade: "™", times: "×",
+    amp: "&",
+    lt: "<",
+    gt: ">",
+    quot: '"',
+    apos: "'",
+    nbsp: " ",
+    mdash: "—",
+    ndash: "–",
+    hellip: "…",
+    lsquo: "‘",
+    rsquo: "’",
+    ldquo: "“",
+    rdquo: "”",
+    middot: "·",
+    copy: "©",
+    reg: "®",
+    trade: "™",
+    times: "×",
   }
   return html
     .replace(/<(script|style|noscript|svg|head)\b[\s\S]*?<\/\1>/gi, "")
@@ -75,7 +97,11 @@ export function text(html: string): string {
  * Downloads `url` with GET, or POSTs `form` to it, following redirects (as GETs), each host
  * checked; at most 2 MiB. What search and fetch both read pages through.
  */
-export async function download(href: string, signal?: AbortSignal, form?: string): Promise<{ status: number; url: URL; type: string; body: Buffer; cut: boolean }> {
+export async function download(
+  href: string,
+  signal?: AbortSignal,
+  form?: string,
+): Promise<{ status: number; url: URL; type: string; body: Buffer; cut: boolean }> {
   let url: URL
   try {
     url = new URL(href)
@@ -117,7 +143,10 @@ export const fetch: Tool = {
     properties: {
       url: { type: "string" },
       offset: { type: "integer", description: "Character to start from, for reading on in a long page" },
-      question: { type: "string", description: "What you want to know from the page; the answer comes back, not the page" },
+      question: {
+        type: "string",
+        description: "What you want to know from the page; the answer comes back, not the page",
+      },
     },
     required: ["url"],
     additionalProperties: false,
@@ -125,18 +154,26 @@ export const fetch: Tool = {
   readonly: true,
   async run(args, { signal, models }) {
     const { status, url, type, body, cut: big } = await download(String(args.url ?? ""), signal)
-    const binary = !/^(text\/|application\/(json|xml|javascript|x-yaml|yaml)|[^;]*\+(json|xml))/i.test(type) && body.includes(0)
+    const binary =
+      !/^(text\/|application\/(json|xml|javascript|x-yaml|yaml)|[^;]*\+(json|xml))/i.test(type) && body.includes(0)
     if (binary) return `${status} ${url.href}\n${type || "binary content"}, ${body.length} bytes; not text`
     const all = /html/i.test(type) ? text(body.toString("utf8")) : body.toString("utf8")
     const want = str(args, "question")
     if (want) {
       if (!models) return `${status} ${url.href}\n\nok, but ask has no model to read it: run without question`
-      return answer(models.small, want, all, signal).then((r) => `${status} ${url.href}\n\n${r}${big ? "\n\n[the download stopped at 2 MiB]" : ""}`)
+      return answer(models.small, want, all, signal).then(
+        (r) => `${status} ${url.href}\n\n${r}${big ? "\n\n[the download stopped at 2 MiB]" : ""}`,
+      )
     }
     const from = Math.max(0, Math.floor(Number(args.offset) || 0))
     const out = all.slice(from, from + textLimit)
     const rest = all.length - from - out.length
-    const more = rest > 0 ? `\n\n[${rest} more characters; fetch again with offset ${from + out.length} to read on]` : big ? "\n\n[the download stopped at 2 MiB]" : ""
+    const more =
+      rest > 0
+        ? `\n\n[${rest} more characters; fetch again with offset ${from + out.length} to read on]`
+        : big
+          ? "\n\n[the download stopped at 2 MiB]"
+          : ""
     return `${status} ${url.href}${from ? ` (from character ${from} of ${all.length})` : ""}\n\n${out}${more}`
   },
 }
@@ -144,7 +181,9 @@ export const fetch: Tool = {
 /** Question-focused extraction; failures suggest raw fetch, while cancellation always propagates. */
 export async function answer(ask: Ask, question: string, all: string, signal?: AbortSignal): Promise<string> {
   try {
-    return (await ask(askInstructions, askPrompt(`Question: ${question}`, all), 2000, signal)).text.trim() || "(no answer)"
+    return (
+      (await ask(askInstructions, askPrompt(`Question: ${question}`, all), 2000, signal)).text.trim() || "(no answer)"
+    )
   } catch (err) {
     signal?.throwIfAborted()
     return `couldn't be read by the answering model (${(err as Error).message}); fetch again without question to read the page`

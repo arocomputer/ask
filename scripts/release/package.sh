@@ -8,7 +8,7 @@
 set -eu
 
 fail() { printf 'package: %s\n' "$*" >&2; exit 1; }
-[ "$#" -eq 2 ] || fail 'usage: .github/release/package.sh vX.Y.Z OUTPUT_DIRECTORY'
+[ "$#" -eq 2 ] || fail 'usage: scripts/release/package.sh vX.Y.Z OUTPUT_DIRECTORY'
 tag=$1
 out=$2
 case $tag in *[!v0-9.rc-]* | '') fail 'invalid version' ;; esac
@@ -36,7 +36,7 @@ host_os=$(uname -s | tr '[:upper:]' '[:lower:]')
 case $(uname -m) in x86_64 | amd64) host_arch=amd64 ;; aarch64 | arm64) host_arch=arm64 ;; *) host_arch=other ;; esac
 
 mkdir -p native/build
-sh .github/release/bubblewrap.sh native/build
+sh scripts/release/bubblewrap.sh native/build
 for cpu in x64 arm64; do
     case $cpu in x64) triple=x86_64-linux-musl ;; arm64) triple=aarch64-linux-musl ;; esac
     zigcc -target "$triple" -static -s -std=c11 -O2 -Wall -Werror -o "native/build/ask.sandbox-$cpu" native/sandbox.c

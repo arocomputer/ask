@@ -54,7 +54,8 @@ export function lite(html: string): Result[] {
 
 /** Mwmbl's results, whose titles and extracts come as runs of text. */
 export function mwmbl(json: unknown): Result[] {
-  const join = (runs: unknown) => (Array.isArray(runs) ? runs.map((r: { value?: string }) => r.value ?? "").join("") : String(runs ?? ""))
+  const join = (runs: unknown) =>
+    Array.isArray(runs) ? runs.map((r: { value?: string }) => r.value ?? "").join("") : String(runs ?? "")
   return (Array.isArray(json) ? json : [])
     .filter((r) => typeof r?.url === "string" && /^https?:\/\//.test(r.url))
     .map((r) => ({ title: join(r.title).trim(), url: r.url, snippet: join(r.extract).trim() }))
@@ -65,7 +66,11 @@ export function wikipedia(json: unknown): Result[] {
   const hits = (json as { query?: { search?: { title?: string; snippet?: string }[] } })?.query?.search ?? []
   return hits
     .filter((h) => typeof h.title === "string")
-    .map((h) => ({ title: h.title!, url: `https://en.wikipedia.org/wiki/${encodeURIComponent(h.title!.replace(/ /g, "_"))}`, snippet: text(h.snippet ?? "") }))
+    .map((h) => ({
+      title: h.title!,
+      url: `https://en.wikipedia.org/wiki/${encodeURIComponent(h.title!.replace(/ /g, "_"))}`,
+      snippet: text(h.snippet ?? ""),
+    }))
 }
 
 const turnedAway = /anomaly|captcha|unusual traffic/i
@@ -74,18 +79,47 @@ const turnedAway = /anomaly|captcha|unusual traffic/i
 export const web: Engine = async (query, signal) => {
   const form = `q=${encodeURIComponent(query)}`
   const engines: [string, () => Promise<Result[]>][] = [
-    ["DuckDuckGo", async () => {
-      const page = (await download("https://html.duckduckgo.com/html/", signal, form)).body.toString("utf8")
-      const found = results(page)
-      return found.length || !turnedAway.test(page) ? found : Promise.reject(new Error("turned the search away"))
-    }],
-    ["DuckDuckGo lite", async () => {
-      const page = (await download("https://lite.duckduckgo.com/lite/", signal, form)).body.toString("utf8")
-      const found = lite(page)
-      return found.length || !turnedAway.test(page) ? found : Promise.reject(new Error("turned the search away"))
-    }],
-    ["Mwmbl", async () => mwmbl(JSON.parse((await download(`https://api.mwmbl.org/api/v1/search/?s=${encodeURIComponent(query)}`, signal)).body.toString("utf8")))],
-    ["Wikipedia", async () => wikipedia(JSON.parse((await download(`https://en.wikipedia.org/w/api.php?action=query&list=search&format=json&srlimit=8&srsearch=${encodeURIComponent(query)}`, signal)).body.toString("utf8")))],
+    [
+      "DuckDuckGo",
+      async () => {
+        const page = (await download("https://html.duckduckgo.com/html/", signal, form)).body.toString("utf8")
+        const found = results(page)
+        return found.length || !turnedAway.test(page) ? found : Promise.reject(new Error("turned the search away"))
+      },
+    ],
+    [
+      "DuckDuckGo lite",
+      async () => {
+        const page = (await download("https://lite.duckduckgo.com/lite/", signal, form)).body.toString("utf8")
+        const found = lite(page)
+        return found.length || !turnedAway.test(page) ? found : Promise.reject(new Error("turned the search away"))
+      },
+    ],
+    [
+      "Mwmbl",
+      async () =>
+        mwmbl(
+          JSON.parse(
+            (
+              await download(`https://api.mwmbl.org/api/v1/search/?s=${encodeURIComponent(query)}`, signal)
+            ).body.toString("utf8"),
+          ),
+        ),
+    ],
+    [
+      "Wikipedia",
+      async () =>
+        wikipedia(
+          JSON.parse(
+            (
+              await download(
+                `https://en.wikipedia.org/w/api.php?action=query&list=search&format=json&srlimit=8&srsearch=${encodeURIComponent(query)}`,
+                signal,
+              )
+            ).body.toString("utf8"),
+          ),
+        ),
+    ],
   ]
   const why: string[] = []
   for (const [name, run] of engines) {
@@ -109,7 +143,12 @@ export function search(engine: Engine = web): Tool {
     name: "search",
     description:
       "Search the web, such as for documentation, error messages or recent releases. Returns results with their title, address and a snippet; read one in full with fetch.",
-    parameters: { type: "object", properties: { query: { type: "string" } }, required: ["query"], additionalProperties: false },
+    parameters: {
+      type: "object",
+      properties: { query: { type: "string" } },
+      required: ["query"],
+      additionalProperties: false,
+    },
     readonly: true,
     structured: "{ results: { title: string, url: string, snippet: string }[] }",
     async run(args, { signal }) {
@@ -117,7 +156,9 @@ export function search(engine: Engine = web): Tool {
       if (!query) throw new Error("query is required")
       const seen = new Set<string>()
       const found = (await engine(query, signal)).filter((r) => !seen.has(r.url) && seen.add(r.url)).slice(0, most)
-      const text = found.length ? found.map((r, i) => `${i + 1}. ${r.title}\n   ${r.url}${r.snippet ? `\n   ${r.snippet}` : ""}`).join("\n") : "No results; try other words."
+      const text = found.length
+        ? found.map((r, i) => `${i + 1}. ${r.title}\n   ${r.url}${r.snippet ? `\n   ${r.snippet}` : ""}`).join("\n")
+        : "No results; try other words."
       return result(args, text, { results: found })
     },
   }

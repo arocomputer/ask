@@ -14,12 +14,18 @@ export const flags: [string, string][] = [["--refresh", "Fetch the model catalog
 export const examples = ["ask models", "ask models openrouter"]
 
 export async function run(h: Home, argv: string[]): Promise<number> {
-  const { values: v, positionals } = parseArgs({ args: argv, allowPositionals: true, options: { refresh: { type: "boolean" } } })
+  const { values: v, positionals } = parseArgs({
+    args: argv,
+    allowPositionals: true,
+    options: { refresh: { type: "boolean" } },
+  })
   const c = await catalog(h, !!v.refresh)
   const unknown = positionals.find((id) => !c[id])
   if (unknown) throw new Error(`no provider named ${JSON.stringify(unknown)} in the model catalog`)
   const cfg = readJSON<Config>(h.config, {})
-  const keyed = providers(c).filter((p) => credential(h, p.id, p.env)).map((p) => p.id)
+  const keyed = providers(c)
+    .filter((p) => credential(h, p.id, p.env))
+    .map((p) => p.id)
   let list = positionals.flatMap((id) => usable(c, id))
   if (!positionals.length) {
     list = keyed.flatMap((id) => usable(c, id))

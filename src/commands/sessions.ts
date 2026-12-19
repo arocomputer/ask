@@ -20,12 +20,20 @@ export const flags: [string, string][] = [
 export const examples = ["ask sessions", "ask sessions --all -L 5"]
 
 export async function run(h: Home, argv: string[]): Promise<number> {
-  const { values: v } = parseArgs({ args: argv, options: { all: { type: "boolean", short: "a" }, limit: { type: "string", short: "L" } } })
+  const { values: v } = parseArgs({
+    args: argv,
+    options: { all: { type: "boolean", short: "a" }, limit: { type: "string", short: "L" } },
+  })
   const limit = Number(v.limit ?? 20)
   if (!Number.isInteger(limit) || limit < 1) throw new Usage(`invalid limit: ${v.limit}`)
   const all = v.all ? list(h) : scoped(list(h), { origin: top(process.cwd()) ?? process.cwd() })
   if (!all.length) {
-    text(v.all ? "No sessions yet." : "No sessions in this repository or folder.\nSee all sessions with ask sessions --all.", process.stderr)
+    text(
+      v.all
+        ? "No sessions yet."
+        : "No sessions in this repository or folder.\nSee all sessions with ask sessions --all.",
+      process.stderr,
+    )
     return 0
   }
   const st = style()

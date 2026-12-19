@@ -23,19 +23,42 @@
 import { spawnSync } from "node:child_process"
 import { randomUUID } from "node:crypto"
 import { isAbsolute, join, relative } from "node:path"
-import { before, carryOn, environment, execute, failure, home, locate, tidy, which, type Harness, type Outcome, type Run, type Settings } from "./harness.ts"
+import {
+  before,
+  carryOn,
+  environment,
+  execute,
+  failure,
+  home,
+  locate,
+  tidy,
+  which,
+  type Harness,
+  type Outcome,
+  type Run,
+  type Settings,
+} from "./harness.ts"
 import type { Message, Usage } from "../providers/client.ts"
 import { framing } from "../agent/system.ts"
 
 const install = "https://code.claude.com/docs/en/setup"
 const signIn = "run claude, sign in with /login, then try again"
 const tooOld = "update it with claude update"
-const unsandboxed = process.platform === "linux" ? "install bubblewrap and socat for write tasks, like sudo apt install bubblewrap socat" : "Claude Code's write tasks need macOS or Linux"
-const markers = /^(CLAUDECODE|CLAUDE_CODE_(SESSION_ID|CHILD_SESSION|ENTRYPOINT|EXECPATH|MESSAGING_\w+|SESSION_ATTENDED)|CLAUDE_PID|CLAUDE_EFFORT)$/
+const unsandboxed =
+  process.platform === "linux"
+    ? "install bubblewrap and socat for write tasks, like sudo apt install bubblewrap socat"
+    : "Claude Code's write tasks need macOS or Linux"
+const markers =
+  /^(CLAUDECODE|CLAUDE_CODE_(SESSION_ID|CHILD_SESSION|ENTRYPOINT|EXECPATH|MESSAGING_\w+|SESSION_ATTENDED)|CLAUDE_PID|CLAUDE_EFFORT)$/
 
 /** The Claude Code to run: config's command (a path, or a name on PATH), else `claude` where its installers put it. */
 export function command(settings: Settings): string | undefined {
-  return locate(settings.command ?? "claude", [join(home, ".local", "bin"), join(home, ".claude", "local"), "/opt/homebrew/bin", "/usr/local/bin"])
+  return locate(settings.command ?? "claude", [
+    join(home, ".local", "bin"),
+    join(home, ".claude", "local"),
+    "/opt/homebrew/bin",
+    "/usr/local/bin",
+  ])
 }
 
 /** True when Claude Code's Bash sandbox can run here, so write tasks require it. */
@@ -45,11 +68,21 @@ export function sandboxed(platform = process.platform): boolean {
 }
 
 /** The arguments and extra environment for one run. */
-export function invocation(r: Run, session: string, resume: boolean, sandbox = sandboxed()): { args: string[]; env: NodeJS.ProcessEnv } {
+export function invocation(
+  r: Run,
+  session: string,
+  resume: boolean,
+  sandbox = sandboxed(),
+): { args: string[]; env: NodeJS.ProcessEnv } {
   const settings: Record<string, unknown> = { disableAllHooks: true }
   if (r.sandbox === false) settings.sandbox = { enabled: false }
   else if (r.write && sandbox) {
-    settings.sandbox = { enabled: true, failIfUnavailable: true, autoAllowBashIfSandboxed: true, allowUnsandboxedCommands: false }
+    settings.sandbox = {
+      enabled: true,
+      failIfUnavailable: true,
+      autoAllowBashIfSandboxed: true,
+      allowUnsandboxedCommands: false,
+    }
     settings.permissions = { blockReadsOutsideWorkingDirectories: true }
   }
   const args = [
@@ -72,8 +105,24 @@ export function invocation(r: Run, session: string, resume: boolean, sandbox = s
     "--append-system-prompt",
     framing(),
   ]
-  if (r.write) args.push("--tools", "Read,Grep,Glob,WebSearch,Edit,Write,Bash", "--allowedTools", "Bash,WebSearch", "--permission-mode", "acceptEdits")
-  else args.push("--tools", "Read,Grep,Glob,WebSearch", "--allowedTools", "Read,Grep,Glob,WebSearch", "--permission-mode", "dontAsk")
+  if (r.write)
+    args.push(
+      "--tools",
+      "Read,Grep,Glob,WebSearch,Edit,Write,Bash",
+      "--allowedTools",
+      "Bash,WebSearch",
+      "--permission-mode",
+      "acceptEdits",
+    )
+  else
+    args.push(
+      "--tools",
+      "Read,Grep,Glob,WebSearch",
+      "--allowedTools",
+      "Read,Grep,Glob,WebSearch",
+      "--permission-mode",
+      "dontAsk",
+    )
   if (r.effort) args.push("--effort", r.effort)
   if (r.schema) args.push("--json-schema", JSON.stringify(r.schema))
   // Not CLAUDE_CODE_SUBPROCESS_ENV_SCRUB: on Linux it forces the sandbox on every command, which
@@ -83,7 +132,12 @@ export function invocation(r: Run, session: string, resume: boolean, sandbox = s
     // Claude Code runs git for context: no optional locks, so status never rewrites the index,
     // and core.fsmonitor off, so the repository's config can't start a command.
     const n = Number(process.env.GIT_CONFIG_COUNT) || 0
-    Object.assign(env, { GIT_OPTIONAL_LOCKS: "0", GIT_CONFIG_COUNT: String(n + 1), [`GIT_CONFIG_KEY_${n}`]: "core.fsmonitor", [`GIT_CONFIG_VALUE_${n}`]: "false" })
+    Object.assign(env, {
+      GIT_OPTIONAL_LOCKS: "0",
+      GIT_CONFIG_COUNT: String(n + 1),
+      [`GIT_CONFIG_KEY_${n}`]: "core.fsmonitor",
+      [`GIT_CONFIG_VALUE_${n}`]: "false",
+    })
   }
   return { args: [...args, ...(r.settings.args ?? [])], env }
 }
@@ -119,12 +173,21 @@ function translate(name: string, input: Record<string, unknown>, dir: string): {
 }
 
 async function once(r: Run, session: string, resume: boolean): Promise<Outcome> {
-  const messages: Message[] = [...r.messages, ...(r.prompt === undefined ? [] : [{ role: "user" as const, text: r.prompt }])]
+  const messages: Message[] = [
+    ...r.messages,
+    ...(r.prompt === undefined ? [] : [{ role: "user" as const, text: r.prompt }]),
+  ]
   const usage: Usage = { input: 0, output: 0, cached: 0 }
   const end = (o: Partial<Outcome>, steps = 0): Outcome => ({ ...o, messages, usage, steps })
   const cli = command(r.settings)
-  if (!cli) return end({ error: { message: "Claude Code isn't installed", hint: `install it (${install}), sign in, then try again` } })
-  if (r.write && r.sandbox !== false && !sandboxed()) return end({ error: { message: "Claude Code's sandbox can't run here, and write tasks need it", hint: unsandboxed } })
+  if (!cli)
+    return end({
+      error: { message: "Claude Code isn't installed", hint: `install it (${install}), sign in, then try again` },
+    })
+  if (r.write && r.sandbox !== false && !sandboxed())
+    return end({
+      error: { message: "Claude Code's sandbox can't run here, and write tasks need it", hint: unsandboxed },
+    })
   r.onSession(session)
   const { args, env } = invocation(r, session, resume)
   const earlier = before(r.dir)
@@ -147,8 +210,13 @@ async function once(r: Run, session: string, resume: boolean): Promise<Outcome> 
       if (e.type === "result") result = e
       else if (e.type === "assistant") {
         const blocks = (e.message?.content ?? []) as Record<string, any>[]
-        const calls = blocks.filter((b) => b.type === "tool_use").map((b) => ({ id: String(b.id), ...translate(String(b.name), b.input ?? {}, r.dir) }))
-        const text = blocks.filter((b) => b.type === "text").map((b) => String(b.text)).join("")
+        const calls = blocks
+          .filter((b) => b.type === "tool_use")
+          .map((b) => ({ id: String(b.id), ...translate(String(b.name), b.input ?? {}, r.dir) }))
+        const text = blocks
+          .filter((b) => b.type === "text")
+          .map((b) => String(b.text))
+          .join("")
         if (!calls.length && !text) return
         messages.push({ role: "assistant", text, calls })
         steps++
@@ -156,8 +224,15 @@ async function once(r: Run, session: string, resume: boolean): Promise<Outcome> 
       } else if (e.type === "user") {
         for (const b of (e.message?.content ?? []) as Record<string, any>[]) {
           if (b?.type !== "tool_result") continue
-          const content = Array.isArray(b.content) ? b.content.map((c: { text?: string }) => c.text ?? "").join("") : String(b.content ?? "")
-          messages.push({ role: "tool", id: String(b.tool_use_id), name: "", output: b.is_error ? `error: ${content.replace(/<\/?tool_use_error>/g, "")}` : content.slice(0, 4000) })
+          const content = Array.isArray(b.content)
+            ? b.content.map((c: { text?: string }) => c.text ?? "").join("")
+            : String(b.content ?? "")
+          messages.push({
+            role: "tool",
+            id: String(b.tool_use_id),
+            name: "",
+            output: b.is_error ? `error: ${content.replace(/<\/?tool_use_error>/g, "")}` : content.slice(0, 4000),
+          })
         }
         r.onUpdate(messages, usage)
       }
@@ -170,11 +245,34 @@ async function once(r: Run, session: string, resume: boolean): Promise<Outcome> 
   usage.output = u.output_tokens ?? 0
   usage.cached = u.cache_read_input_tokens ?? 0
   const signedOut = /not logged in|(?<![\w.])\/login\b(?![./])/i
-  if (!result && /unknown option/i.test(done.stderr)) return end({ error: { message: "this Claude Code is too old for ask", hint: tooOld } }, steps)
-  if (!result) return end({ error: failure(done.stderr.trim().split("\n").pop() || `Claude Code exited with status ${done.code}`, signedOut, signIn) }, steps)
-  if (result.is_error) return end({ error: failure(String(result.result || result.subtype || "Claude Code reported an error"), signedOut, signIn) }, steps)
-  const answer = result.structured_output !== undefined ? JSON.stringify(result.structured_output) : String(result.result ?? "").trim()
-  return end(answer ? { answer } : { error: { message: "Claude Code gave no answer", hint: "continue the session to ask again" } }, steps)
+  if (!result && /unknown option/i.test(done.stderr))
+    return end({ error: { message: "this Claude Code is too old for ask", hint: tooOld } }, steps)
+  if (!result)
+    return end(
+      {
+        error: failure(
+          done.stderr.trim().split("\n").pop() || `Claude Code exited with status ${done.code}`,
+          signedOut,
+          signIn,
+        ),
+      },
+      steps,
+    )
+  if (result.is_error)
+    return end(
+      { error: failure(String(result.result || result.subtype || "Claude Code reported an error"), signedOut, signIn) },
+      steps,
+    )
+  const answer =
+    result.structured_output !== undefined
+      ? JSON.stringify(result.structured_output)
+      : String(result.result ?? "").trim()
+  return end(
+    answer
+      ? { answer }
+      : { error: { message: "Claude Code gave no answer", hint: "continue the session to ask again" } },
+    steps,
+  )
 }
 
 const claude: Harness = {
@@ -191,14 +289,21 @@ const claude: Harness = {
   status(settings) {
     const cli = command(settings)
     if (!cli) return { ready: false, detail: "Claude Code isn't installed", fix: `install it: ${install}` }
-    const version = spawnSync(cli, ["--version"], { encoding: "utf8", timeout: 15_000 }).stdout?.trim().split(" ")[0] ?? ""
+    const version =
+      spawnSync(cli, ["--version"], { encoding: "utf8", timeout: 15_000 }).stdout?.trim().split(" ")[0] ?? ""
     const help = spawnSync(cli, ["--help"], { encoding: "utf8", timeout: 15_000 }).stdout ?? ""
-    if (!help.includes("--restricted") || !help.includes("--permission-prompts")) return { ready: false, detail: `Claude Code ${version} is too old for ask`, fix: tooOld }
+    if (!help.includes("--restricted") || !help.includes("--permission-prompts"))
+      return { ready: false, detail: `Claude Code ${version} is too old for ask`, fix: tooOld }
     try {
       const s = JSON.parse(spawnSync(cli, ["auth", "status"], { encoding: "utf8", timeout: 15_000 }).stdout)
       const signedIn = `Claude Code ${version} is signed in${s.authMethod ? ` (${s.authMethod})` : ""}`
       if (s.loggedIn && sandboxed()) return { ready: true, detail: signedIn }
-      if (s.loggedIn) return { ready: true, detail: `${signedIn}; read-only tasks only, as its sandbox can't run here`, fix: unsandboxed }
+      if (s.loggedIn)
+        return {
+          ready: true,
+          detail: `${signedIn}; read-only tasks only, as its sandbox can't run here`,
+          fix: unsandboxed,
+        }
     } catch {}
     return { ready: false, detail: `Claude Code ${version} isn't signed in`, fix: "run claude and sign in with /login" }
   },
@@ -212,7 +317,11 @@ const claude: Harness = {
     if (!resume || !/no conversation found/i.test(first.error?.message ?? "")) return first
     const last = r.messages.findLastIndex((m) => m.role === "user")
     const prompt = r.prompt ?? (last >= 0 ? (r.messages[last] as { text: string }).text : undefined)
-    return once({ ...r, prompt, messages: r.prompt === undefined && last >= 0 ? r.messages.slice(0, last) : r.messages }, r.session!, false)
+    return once(
+      { ...r, prompt, messages: r.prompt === undefined && last >= 0 ? r.messages.slice(0, last) : r.messages },
+      r.session!,
+      false,
+    )
   },
   parent: (env) => (env.CLAUDE_CODE_SESSION_ID ? `claude:${env.CLAUDE_CODE_SESSION_ID}` : undefined),
 }

@@ -10,24 +10,49 @@ import { wrap as macos } from "./macos.ts"
 import { computation, environment, policy } from "./policy.ts"
 
 /** Platform enforcement availability; command networking is always disabled. */
-export type Support = { ok: true; sockets: "precise" | "blocked"; detail: string } | { ok: false; detail: string; fix: string }
+type Support = { ok: true; sockets: "precise" | "blocked"; detail: string } | { ok: false; detail: string; fix: string }
 let cached: Support | undefined
 
 /** Probe enforcement prerequisites before accepting a confined built-in turn. */
 export function support(): Support {
   if (cached) return cached
   if (process.platform === "darwin") {
-    const probe = spawnSync("/usr/bin/sandbox-exec", ["-p", "(version 1)(allow default)(deny network*)", "/usr/bin/true"], { timeout: 5000 })
-    return cached = probe.status === 0
-      ? { ok: true, sockets: "precise", detail: "Seatbelt; no command network; read-only Git metadata" }
-      : { ok: false, detail: "Seatbelt is unavailable", fix: "use a supported harness" }
+    const probe = spawnSync(
+      "/usr/bin/sandbox-exec",
+      ["-p", "(version 1)(allow default)(deny network*)", "/usr/bin/true"],
+      { timeout: 5000 },
+    )
+    return (cached =
+      probe.status === 0
+        ? { ok: true, sockets: "precise", detail: "Seatbelt; no command network; read-only Git metadata" }
+        : { ok: false, detail: "Seatbelt is unavailable", fix: "use a supported harness" })
   }
-  if (process.platform !== "linux") return cached = { ok: false, detail: `ask can't sandbox commands on ${process.platform}`, fix: "run write tasks on Linux or macOS" }
-  if (!helper()) return cached = { ok: false, detail: "ask.sandbox, ask's sandbox helper, is missing", fix: "reinstall ask" }
+  if (process.platform !== "linux")
+    return (cached = {
+      ok: false,
+      detail: `ask can't sandbox commands on ${process.platform}`,
+      fix: "run write tasks on Linux or macOS",
+    })
+  if (!helper())
+    return (cached = { ok: false, detail: "ask.sandbox, ask's sandbox helper, is missing", fix: "reinstall ask" })
   const v = abi()
-  if (v < 1) return cached = { ok: false, detail: "this Linux kernel has no Landlock", fix: "use a kernel with Landlock enabled" }
-  if (!mounts()) return cached = { ok: false, detail: "bubblewrap cannot establish user and network namespaces", fix: "install bubblewrap and enable unprivileged user namespaces, or use a supported harness" }
-  return cached = { ok: true, sockets: v >= 9 ? "precise" : "blocked", detail: `bubblewrap + Landlock ${v}; no command network; read-only Git metadata` }
+  if (v < 1)
+    return (cached = {
+      ok: false,
+      detail: "this Linux kernel has no Landlock",
+      fix: "use a kernel with Landlock enabled",
+    })
+  if (!mounts())
+    return (cached = {
+      ok: false,
+      detail: "bubblewrap cannot establish user and network namespaces",
+      fix: "install bubblewrap and enable unprivileged user namespaces, or use a supported harness",
+    })
+  return (cached = {
+    ok: true,
+    sockets: v >= 9 ? "precise" : "blocked",
+    detail: `bubblewrap + Landlock ${v}; no command network; read-only Git metadata`,
+  })
 }
 
 /** A command boundary owned by one turn. */
@@ -79,7 +104,14 @@ export async function open(dir: string, write = true, enabled = true): Promise<S
     const wrap = enabled ? (process.platform === "darwin" ? macos : linux) : (_p: typeof p, argv: string[]) => argv
     return {
       enabled,
-      limits: !enabled ? "OS sandboxing is disabled by user configuration. Commands have normal account-level filesystem and network access. Follow the task's requested scope." : (write ? "Commands can write only the task directory and $TMPDIR. " : "The task directory is read-only; only private scratch is writable. ") + "Git metadata is read-only: do not stage or commit. HOME is private scratch space. Commands have no network access. " + (s?.ok && s.sockets === "blocked" ? "Unix sockets are disabled; run tools with one worker. " : "") + "If the sandbox prevents the task, report it rather than bypassing it.",
+      limits: !enabled
+        ? "OS sandboxing is disabled by user configuration. Commands have normal account-level filesystem and network access. Follow the task's requested scope."
+        : (write
+            ? "Commands can write only the task directory and $TMPDIR. "
+            : "The task directory is read-only; only private scratch is writable. ") +
+          "Git metadata is read-only: do not stage or commit. HOME is private scratch space. Commands have no network access. " +
+          (s?.ok && s.sockets === "blocked" ? "Unix sockets are disabled; run tools with one worker. " : "") +
+          "If the sandbox prevents the task, report it rather than bypassing it.",
       command(script) {
         const [file, ...args] = wrap(p, ["/bin/sh", "-c", script])
         return { file, args, env }

@@ -50,11 +50,18 @@ function targets(): Target[] {
   const claude = resolve(process.env.CLAUDE_CONFIG_DIR || join(home, ".claude"))
   const codex = resolve(process.env.CODEX_HOME || join(home, ".codex"))
   const opencode = resolve(process.env.XDG_CONFIG_HOME || join(home, ".config"), "opencode")
-  return ([
-    ["claude", claude, "settings.json"],
-    ["codex", codex, "config.toml"],
-    ["opencode", opencode, existsSync(join(opencode, "opencode.jsonc")) ? "opencode.jsonc" : "opencode.json"],
-  ] as const).map(([caller, root, config]) => ({ caller, root, path: join(root, "skills", "ask", "SKILL.md"), config: join(root, config) }))
+  return (
+    [
+      ["claude", claude, "settings.json"],
+      ["codex", codex, "config.toml"],
+      ["opencode", opencode, existsSync(join(opencode, "opencode.jsonc")) ? "opencode.jsonc" : "opencode.json"],
+    ] as const
+  ).map(([caller, root, config]) => ({
+    caller,
+    root,
+    path: join(root, "skills", "ask", "SKILL.md"),
+    config: join(root, config),
+  }))
 }
 
 /** The two shipped rewrite-era texts; upgrading must not replace a user's original backup. */
@@ -83,18 +90,22 @@ function write(path: string) {
     writeFileSync(tmp, text, { flag: "wx" })
     if (old !== undefined && !ours(old)) writeFileSync(`${path}.bak`, old, { flag: "wx", mode: 0o600 })
     renameSync(tmp, path)
-  } finally { rmSync(tmp, { force: true }) }
+  } finally {
+    rmSync(tmp, { force: true })
+  }
 }
 
 const receipt = (h: Home, caller: Caller) => join(h.root, "skill", `${caller}.json`)
 
 /** Install into existing caller homes, and optionally turn off each one's native delegation. */
 export function install(h: Home, preferAsk: boolean): { path: string; disabled: boolean }[] {
-  return targets().filter(({ root }) => existsSync(root)).map(({ caller, path, config }) => {
-    write(path)
-    const disabled = preferAsk && prefer(caller, config, receipt(h, caller))
-    return { path, disabled }
-  })
+  return targets()
+    .filter(({ root }) => existsSync(root))
+    .map(({ caller, path, config }) => {
+      write(path)
+      const disabled = preferAsk && prefer(caller, config, receipt(h, caller))
+      return { path, disabled }
+    })
 }
 
 /** Restore owned preferences and earlier skills; never overwrite an edited skill. */
@@ -117,7 +128,9 @@ export function remove(h: Home) {
         } else {
           rmSync(file)
           if (saved !== undefined) rmSync(`${file}.bak`)
-          try { rmdirSync(dirname(file)) } catch {}
+          try {
+            rmdirSync(dirname(file))
+          } catch {}
         }
         paths.push({ path: file, restored, kind: "skill" })
       }
@@ -131,7 +144,14 @@ export function remove(h: Home) {
 /** True when every agent found has ask's current skill. */
 export function current(): boolean {
   const t = targets().filter(({ root }) => existsSync(root))
-  return t.length > 0 && t.every(({ path }) => {
-    try { return read(path) === text } catch { return false }
-  })
+  return (
+    t.length > 0 &&
+    t.every(({ path }) => {
+      try {
+        return read(path) === text
+      } catch {
+        return false
+      }
+    })
+  )
 }

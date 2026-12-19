@@ -10,7 +10,7 @@
     },
     "sandbox": {
       "description": "The sandbox read-only and write tasks run in",
-      "paths": ["src/sandbox/**", "native/**", ".github/release/bubblewrap.sh"]
+      "paths": ["src/sandbox/**", "native/**", "scripts/release/bubblewrap.sh"]
     },
     "sessions": {
       "description": "Session records, continuing and waiting",
@@ -23,10 +23,6 @@
     "cli": {
       "description": "Commands, flags and output",
       "paths": ["src/commands/**", "src/*.ts"]
-    },
-    "bench": {
-      "description": "The benchmark suites and reports",
-      "paths": ["bench/**"]
     }
   },
   "platforms": ["macOS", "Linux"],

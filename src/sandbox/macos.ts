@@ -35,7 +35,10 @@ export function profile(p: Policy): string {
     '(allow file-read* (literal "/"))',
     '(allow file-read-metadata (literal "/var") (literal "/var/db") (literal "/etc") (literal "/tmp"))',
     ...(inside.length
-      ? [`(allow file-read* ${inside.map((x) => `(subpath ${q(x)})`).join(" ")})`, `(allow file-read-metadata ${[...new Set(inside.flatMap(ancestors))].map((x) => `(literal ${q(x)})`).join(" ")})`]
+      ? [
+          `(allow file-read* ${inside.map((x) => `(subpath ${q(x)})`).join(" ")})`,
+          `(allow file-read-metadata ${[...new Set(inside.flatMap(ancestors))].map((x) => `(literal ${q(x)})`).join(" ")})`,
+        ]
       : []),
     ...(writable.length ? [`(allow file-write* ${writable.map((x) => `(subpath ${q(x)})`).join(" ")})`] : []),
     ...p.protected.map((x) => `(deny file-write* (subpath ${q(x)}))`),
@@ -43,10 +46,12 @@ export function profile(p: Policy): string {
     ...[...new Set(p.protected.flatMap(ancestors))].map((x) => `(deny file-write-unlink (literal ${q(x)}))`),
     // F_MAKECOMPRESSED and F_TRANSFEREXTENTS change a file through a read-only descriptor.
     "(deny system-fcntl (fcntl-command 80 110))",
-    ...(!p.compute ? [
-      '(allow file-write-data file-ioctl (literal "/dev/null") (literal "/dev/zero") (literal "/dev/tty") (regex #"^/dev/ttys[0-9]+$"))',
-      `(allow network-outbound (remote unix-socket ${writable.map((x) => `(subpath ${q(x)})`).join(" ")}))`,
-    ] : []),
+    ...(!p.compute
+      ? [
+          '(allow file-write-data file-ioctl (literal "/dev/null") (literal "/dev/zero") (literal "/dev/tty") (regex #"^/dev/ttys[0-9]+$"))',
+          `(allow network-outbound (remote unix-socket ${writable.map((x) => `(subpath ${q(x)})`).join(" ")}))`,
+        ]
+      : []),
   ].join("\n")
 }
 

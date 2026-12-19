@@ -17,7 +17,8 @@ import { readJSON, type Auth, type Config, type Home } from "../base/home.ts"
  * variables.
  */
 export function credential(h: Home, provider: string, env: string[]): { key: Key; source: string } | undefined {
-  if (provider === "chatgpt") return signedIn(h) ? { key: (renew) => access(h, renew), source: "ChatGPT sign-in" } : undefined
+  if (provider === "chatgpt")
+    return signedIn(h) ? { key: (renew) => access(h, renew), source: "ChatGPT sign-in" } : undefined
   if (enabled(h, provider)) return { key: "", source: `${builtin[provider]?.title ?? provider}'s own sign-in` }
   const saved = readJSON<Auth>(h.auth, {})[provider]
   if (saved?.custom) return { key: saved.api_key ?? "", source: saved.api_key ? "pasted key" : "no key required" }
@@ -47,8 +48,13 @@ export async function catalog(h: Home, refresh = false): Promise<Catalog> {
   if (!signedIn(h)) return c
   const list = await models(h, refresh).catch(() => [])
   if (!list.length) return c
-  const entries = Object.fromEntries(list.map((m) => [m.slug, { id: m.slug, name: m.name, tool_call: true, reasoning: true }]))
-  return { ...c, chatgpt: { id: "chatgpt", name: "ChatGPT", env: [], npm: "@ai-sdk/openai", api: api(), models: entries } }
+  const entries = Object.fromEntries(
+    list.map((m) => [m.slug, { id: m.slug, name: m.name, tool_call: true, reasoning: true }]),
+  )
+  return {
+    ...c,
+    chatgpt: { id: "chatgpt", name: "ChatGPT", env: [], npm: "@ai-sdk/openai", api: api(), models: entries },
+  }
 }
 
 /**
@@ -60,39 +66,41 @@ export async function resolve(h: Home, name?: string): Promise<{ model: Model; k
   if (!chosen) throw new Error("no model chosen; run ask settings, or give the task a model")
   const model = find(await catalog(h), chosen)
   const cred = credential(h, model.provider, model.env)
-  if (!cred) throw new Error(`no key for ${model.provider}; add one with ask settings, or set ${model.env[0] ?? "its key variable"}`)
+  if (!cred)
+    throw new Error(
+      `no key for ${model.provider}; add one with ask settings, or set ${model.env[0] ?? "its key variable"}`,
+    )
   return { model, key: cred.key, baseURL: readJSON<Auth>(h.auth, {})[model.provider]?.base_url }
 }
-
-
-
 
 /**
  * Bind tool calls to the turn's resolved model, or an explicitly named provider/model for
  * the helper. Resolve its credential and endpoint independently; never infer a model family
  * from its name or send one provider's credentials to another provider.
  */
-export async function readModels(h: Home, target: { model: Model; key: Key; baseURL?: string }): Promise<Models | undefined> {
+export async function readModels(
+  h: Home,
+  target: { model: Model; key: Key; baseURL?: string },
+): Promise<Models | undefined> {
   if (target.model.protocol === "harness") return undefined
   const helper = process.env.ASK_MODEL_SMALL ? await resolve(h, process.env.ASK_MODEL_SMALL) : target
   if (helper.model.protocol === "harness") throw new Error("the helper model must use a provider, not a harness")
-  const one = (use: typeof target): Models["small"] => {
-    const provider = connect(use.model, use.key, use.baseURL)
-    return async (instructions, prompt, maxOutput, signal) => {
-      const r = await provider.complete({
-        model: use.model.id,
-        instructions,
-        messages: [{ role: "user", text: prompt }],
-        tools: [],
-        maxOutput,
-        session: `ask-read-${token()}`,
-        signal,
-      })
-      const text = r.incomplete || r.message.calls.length
+  const provider = connect(helper.model, helper.key, helper.baseURL)
+  const small: Models["small"] = async (instructions, prompt, maxOutput, signal) => {
+    const r = await provider.complete({
+      model: helper.model.id,
+      instructions,
+      messages: [{ role: "user", text: prompt }],
+      tools: [],
+      maxOutput,
+      session: `ask-read-${token()}`,
+      signal,
+    })
+    const text =
+      r.incomplete || r.message.calls.length
         ? "The extraction was incomplete; fetch again without a question to read the page directly."
         : r.message.text
-      return { text, usage: r.usageKnown === false ? { ...r.usage, partial: true } : r.usage }
-    }
+    return { text, usage: r.usageKnown === false ? { ...r.usage, partial: true } : r.usage }
   }
-  return { small: one(helper), large: one(target) }
+  return { small }
 }

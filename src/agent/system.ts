@@ -1,7 +1,6 @@
 // The system prompt: what the subagent is, the facts of where it works, how to work, what it
 // may do, how to shape the final answer, and the project's own instruction file. `framing` is
 // the part every subagent needs whoever runs it, so harnesses add it to their own prompts.
-// Changes here are measured with bench/ before they ship.
 
 import { execFileSync } from "node:child_process"
 import { projectInstructions } from "./tools.ts"
@@ -9,7 +8,13 @@ import type { Sandbox } from "../sandbox/confine.ts"
 
 function git(dir: string, args: string[]): string | undefined {
   try {
-    return execFileSync("git", ["-C", dir, ...args], { env: { ...process.env, GIT_OPTIONAL_LOCKS: "0" }, stdio: ["ignore", "pipe", "ignore"], timeout: 10_000 }).toString().trim()
+    return execFileSync("git", ["-C", dir, ...args], {
+      env: { ...process.env, GIT_OPTIONAL_LOCKS: "0" },
+      stdio: ["ignore", "pipe", "ignore"],
+      timeout: 10_000,
+    })
+      .toString()
+      .trim()
   } catch {
     return undefined
   }
@@ -48,7 +53,15 @@ Your final message, unless the task asks for a particular format (then give exac
 }
 
 /** Build the prompt, loading repository instructions through a read-only OS boundary. */
-export async function instructions(dir: string, write: boolean, schema: boolean, limits?: string, commands = write, sandbox?: Sandbox, code = false): Promise<string> {
+export async function instructions(
+  dir: string,
+  write: boolean,
+  schema: boolean,
+  limits?: string,
+  commands = write,
+  sandbox?: Sandbox,
+  code = false,
+): Promise<string> {
   // With direct tools the briefing says how to call them well; in Code Mode the catalog does.
   const work = [
     "- Scale the effort to the task: a lookup takes a few targeted searches; tracing a flow or fixing a bug means reading every part involved. Stop once you can back the answer up.",
@@ -72,9 +85,12 @@ export async function instructions(dir: string, write: boolean, schema: boolean,
         : "- You can't run commands here, so check your change by reading it through, and say what the caller should run to prove it.",
     )
     if (limits) work.push(`- ${limits}`)
-  } else work.push(code
-    ? "- This task is read-only: use only the capabilities in the catalog. If the task needs a change, describe it exactly instead."
-    : "- This task is read-only: you can read, list and search the files, look at git, and search and fetch the web, but not change anything or run commands. If the task needs a change, describe it exactly instead.")
+  } else
+    work.push(
+      code
+        ? "- This task is read-only: use only the capabilities in the catalog. If the task needs a change, describe it exactly instead."
+        : "- This task is read-only: you can read, list and search the files, look at git, and search and fetch the web, but not change anything or run commands. If the task needs a change, describe it exactly instead.",
+    )
   let s = `${framing()}\n\n# Where you work\n\n${environment(dir, write)}\n\n# How to work\n\n${work.join("\n")}`
   if (schema) s += "\n\nYour final answer must be JSON matching the required schema, and nothing else."
   const project = await projectInstructions(dir, git(dir, ["rev-parse", "--show-toplevel"]) || dir, sandbox)

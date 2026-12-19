@@ -26,28 +26,49 @@ function scripted(tool: Tool): Tool {
 
 /** One machine-readable entry, shared by the inline catalog and discovery. */
 function spec({ name, description, parameters, readonly, structured, scripting }: Tool) {
-  return { name, description: scripting ? `${description} ${scripting}` : description, parameters, readonly, ...(structured ? { fields: structured } : {}) }
+  return {
+    name,
+    description: scripting ? `${description} ${scripting}` : description,
+    parameters,
+    readonly,
+    ...(structured ? { fields: structured } : {}),
+  }
 }
 
 export const execute: ToolSpec = {
   name: "execute",
-  description: "Run JavaScript that calls tools and works on their results; top-level await works. Return, or console.log, what you want to see. The instructions list the tools.",
-  parameters: { type: "object", properties: { code: { type: "string" } }, required: ["code"], additionalProperties: false },
+  description:
+    "Run JavaScript that calls tools and works on their results; top-level await works. Return, or console.log, what you want to see. The instructions list the tools.",
+  parameters: {
+    type: "object",
+    properties: { code: { type: "string" } },
+    required: ["code"],
+    additionalProperties: false,
+  },
 }
 
 /** Render the common small object schemas as signatures. Discovery keeps the full schema. */
 function signature(schema: object): string {
   if (!object(schema) || schema.type !== "object" || !object(schema.properties)) return JSON.stringify(schema)
-  if (Object.keys(schema).some((key) => !["type", "properties", "required", "additionalProperties"].includes(key))) return JSON.stringify(schema)
+  if (Object.keys(schema).some((key) => !["type", "properties", "required", "additionalProperties"].includes(key)))
+    return JSON.stringify(schema)
   const required = Array.isArray(schema.required) ? schema.required : []
   const fields = Object.entries(schema.properties).map(([name, field]) => {
     if (!object(field)) return undefined
     if (Object.keys(field).some((key) => !["type", "enum", "items", "description"].includes(key))) return undefined
-    const simple = (type: unknown) => typeof type === "string" && ["integer", "number", "string", "boolean"].includes(type) ? type : undefined
-    const type = Array.isArray(field.enum) ? field.enum.map((v) => JSON.stringify(v)).join(" | ")
-      : field.type === "array" && object(field.items) && Object.keys(field.items).length === 1 && simple(field.items.type) ? `${simple(field.items.type)}[]`
-      : simple(field.type)
-    return type ? `${/^[A-Za-z_$][\w$]*$/.test(name) ? name : JSON.stringify(name)}${required.includes(name) ? "" : "?"}: ${type}` : undefined
+    const simple = (type: unknown) =>
+      typeof type === "string" && ["integer", "number", "string", "boolean"].includes(type) ? type : undefined
+    const type = Array.isArray(field.enum)
+      ? field.enum.map((v) => JSON.stringify(v)).join(" | ")
+      : field.type === "array" &&
+          object(field.items) &&
+          Object.keys(field.items).length === 1 &&
+          simple(field.items.type)
+        ? `${simple(field.items.type)}[]`
+        : simple(field.type)
+    return type
+      ? `${/^[A-Za-z_$][\w$]*$/.test(name) ? name : JSON.stringify(name)}${required.includes(name) ? "" : "?"}: ${type}`
+      : undefined
   })
   return fields.includes(undefined) ? JSON.stringify(schema) : `{${fields.join(", ")}}`
 }
@@ -67,14 +88,17 @@ export function checked(tool: Tool, given: Args, as = named(tool.name)): Args | 
   const schema = tool.parameters
   if (!object(schema) || !object(schema.properties)) return given
   const takes = `${as} takes ${signature(schema)}`
-  const required = (Array.isArray(schema.required) ? schema.required : []).filter((name): name is string => typeof name === "string")
+  const required = (Array.isArray(schema.required) ? schema.required : []).filter(
+    (name): name is string => typeof name === "string",
+  )
   let args = given
   if (Object.keys(args).length === 1 && "" in args && !("" in schema.properties)) {
     if (required.length !== 1) return `pass named arguments; ${takes}`
     args = { [required[0]]: args[""] }
   }
   args = { ...args }
-  for (const name of required) if (args[name] === undefined || args[name] === null) return `missing ${JSON.stringify(name)}; ${takes}`
+  for (const name of required)
+    if (args[name] === undefined || args[name] === null) return `missing ${JSON.stringify(name)}; ${takes}`
   for (const [name, value] of Object.entries(args)) {
     const field = schema.properties[name]
     if (field === undefined) {
@@ -82,12 +106,27 @@ export function checked(tool: Tool, given: Args, as = named(tool.name)): Args | 
       continue
     }
     const type = object(field) ? field.type : undefined
-    if ((type === "integer" || type === "number") && typeof value === "string" && value.trim() && Number.isFinite(Number(value))) args[name] = Number(value)
-    else if (!(value === null || (type === "string" ? typeof value === "string"
-      : type === "integer" || type === "number" ? typeof value === "number"
-      : type === "boolean" ? typeof value === "boolean"
-      : type === "array" ? Array.isArray(value)
-      : type === "object" ? object(value) : true)))
+    if (
+      (type === "integer" || type === "number") &&
+      typeof value === "string" &&
+      value.trim() &&
+      Number.isFinite(Number(value))
+    )
+      args[name] = Number(value)
+    else if (!(
+      value === null ||
+      (type === "string"
+        ? typeof value === "string"
+        : type === "integer" || type === "number"
+          ? typeof value === "number"
+          : type === "boolean"
+            ? typeof value === "boolean"
+            : type === "array"
+              ? Array.isArray(value)
+              : type === "object"
+                ? object(value)
+                : true)
+    ))
       return `${JSON.stringify(name)} must be ${type === "array" || type === "object" || type === "integer" ? "an" : "a"} ${String(type)}; ${takes}`
   }
   return args
@@ -101,7 +140,9 @@ export function catalog(all: Tool[], task = ""): string {
     : "return [1, 2, 3].reduce((sum, n) => sum + n, 0);"
   const fields = tools.find((t) => t.structured && t.name === "grep")
     ? ' The fields after → are on it too, as in (await tools.grep({ pattern: "TODO" })).matches.'
-    : tools.some((t) => t.structured) ? " The fields after → are on it too." : ""
+    : tools.some((t) => t.structured)
+      ? " The fields after → are on it too."
+      : ""
   let left = inlineLimit
   const inline = tools.flatMap((tool) => {
     const entry = `- ${named(tool.name)}(${signature(tool.parameters)})${tool.structured ? ` → ${tool.structured}` : ""}: ${tool.description}${tool.scripting ? ` ${tool.scripting}` : ""}`
@@ -111,8 +152,10 @@ export function catalog(all: Tool[], task = ""): string {
     return [entry]
   })
   // Don't charge unrelated tasks for a review example or distract them with Git.
-  const review = tools.some((t) => t.name === "git") &&
-    (/\bdiff\b/i.test(task) || (/\b(?:review|audit)\b/i.test(task) && /\b(?:changes?|patch|staged|commit|pull request|pr)\b/i.test(task)))
+  const review =
+    tools.some((t) => t.name === "git") &&
+    (/\bdiff\b/i.test(task) ||
+      (/\b(?:review|audit)\b/i.test(task) && /\b(?:changes?|patch|staged|commit|pull request|pr)\b/i.test(task)))
   return `# Code Mode
 Call execute with JavaScript; top-level await works. Return, or console.log, what you want to see:
 ${example}
@@ -124,13 +167,17 @@ ${inline.length < tools.length ? 'More tools are available. Use await discover({
 
 /** Search only this turn's permitted catalog; bounding by entry keeps returned JSON intact. */
 function discover(tools: Tool[], args: Args) {
-  const query = typeof args.query === "string" ? args.query.slice(0, 250).trim().toLowerCase().split(/\s+/).filter(Boolean) : []
+  const query =
+    typeof args.query === "string" ? args.query.slice(0, 250).trim().toLowerCase().split(/\s+/).filter(Boolean) : []
   const offset = typeof args.offset === "number" && Number.isSafeInteger(args.offset) ? Math.max(0, args.offset) : 0
-  const limit = typeof args.limit === "number" && Number.isSafeInteger(args.limit) ? Math.max(1, Math.min(20, args.limit)) : 5
-  const found = query.length ? tools.filter((t) => {
-    const keywords = `${t.name} ${t.description}`.toLowerCase()
-    return query.every((term) => keywords.includes(term))
-  }) : tools
+  const limit =
+    typeof args.limit === "number" && Number.isSafeInteger(args.limit) ? Math.max(1, Math.min(20, args.limit)) : 5
+  const found = query.length
+    ? tools.filter((t) => {
+        const keywords = `${t.name} ${t.description}`.toLowerCase()
+        return query.every((term) => keywords.includes(term))
+      })
+    : tools
   const results = []
   let bytes = 0
   for (const tool of found.slice(offset, offset + limit)) {
@@ -150,7 +197,8 @@ function discover(tools: Tool[], args: Args) {
 export type Notice = { id: number; label: string; state: "started" | "finished" | "failed" }
 
 type Call = { id: number; tool: Tool; args: Args }
-type Frame = { type: "result"; id: number; output: string; data?: object } | { type: "result"; id: number; error: string }
+type Frame =
+  { type: "result"; id: number; output: string; data?: object } | { type: "result"; id: number; error: string }
 
 /** Tool-call markup a model left on the end of what it wrote. */
 const markup = /(?:\s*<\/[\w:|-]+>)+\s*$/
@@ -179,12 +227,19 @@ export function parsed(text: string): Args | undefined {
 export function wellFormed(text: string): string {
   const value = parsed(text)
   if (!value) return JSON.stringify({ malformed: text.slice(0, 4000) })
-  try { if (object(JSON.parse(text))) return text } catch {}
+  try {
+    if (object(JSON.parse(text))) return text
+  } catch {}
   return JSON.stringify(value)
 }
 
 /** Execute one script, killing the child and abandoning queued calls on any terminal outcome. */
-export async function runCode(text: string, tools: Tool[], ctx: Context, notice: (step: Notice) => void): Promise<string> {
+export async function runCode(
+  text: string,
+  tools: Tool[],
+  ctx: Context,
+  notice: (step: Notice) => void,
+): Promise<string> {
   const request = parsed(text)
   if (!request || typeof request.code !== "string" || !request.code.trim() || Object.keys(request).length !== 1)
     return 'error: execute takes one JSON object, {"code": "..."}, with the script as a string'
@@ -197,11 +252,25 @@ export async function runCode(text: string, tools: Tool[], ctx: Context, notice:
     const entry = fileURLToPath(new URL(`../evaluator.${ext}`, import.meta.url))
     const root = dirname(entry)
     const bundled = entry.startsWith("/$bunfs/")
-    const launch = evaluator([process.execPath, bundled ? "__execute" : `./src/evaluator.${ext}`], bundled ? [] : [
-      `evaluator.${ext}`, `sandbox/evaluate.${ext}`, `sandbox/wire.${ext}`, "sandbox/engine.cjs", "../package.json",
-    ].map((file) => ({ from: join(root, file), to: join("src", file) })))
+    const launch = evaluator(
+      [process.execPath, bundled ? "__execute" : `./src/evaluator.${ext}`],
+      bundled
+        ? []
+        : [
+            `evaluator.${ext}`,
+            `sandbox/evaluate.${ext}`,
+            `sandbox/wire.${ext}`,
+            "sandbox/engine.cjs",
+            "../package.json",
+          ].map((file) => ({ from: join(root, file), to: join("src", file) })),
+    )
     try {
-      const child = spawn(launch.file, launch.args, { cwd: launch.cwd, env: launch.env, detached: true, stdio: ["pipe", "pipe", "pipe"] })
+      const child = spawn(launch.file, launch.args, {
+        cwd: launch.cwd,
+        env: launch.env,
+        detached: true,
+        stdio: ["pipe", "pipe", "pipe"],
+      })
       const stop = new AbortController()
       const queue: Call[] = []
       const active = new Map<number, { readonly: boolean; done: Promise<void> }>()
@@ -214,8 +283,9 @@ export async function runCode(text: string, tools: Tool[], ctx: Context, notice:
       let closing = false
       const closed = new Promise<void>((done) => child.once("close", () => done()))
       const kill = () => {
-        try { if (child.pid) process.kill(-child.pid, "SIGKILL") }
-        catch {}
+        try {
+          if (child.pid) process.kill(-child.pid, "SIGKILL")
+        } catch {}
       }
       const halt = (reason?: string) => {
         if (closing) return
@@ -243,7 +313,9 @@ export async function runCode(text: string, tools: Tool[], ctx: Context, notice:
           const call = queue[0]
           if (!call.tool.readonly && active.size) break
           queue.shift()
-          const done = Promise.resolve().then(() => invoke(call)).catch(() => halt("cannot record Code Mode activity or send its result"))
+          const done = Promise.resolve()
+            .then(() => invoke(call))
+            .catch(() => halt("cannot record Code Mode activity or send its result"))
           active.set(call.id, { readonly: call.tool.readonly, done })
           if (!call.tool.readonly) break
         }
@@ -258,13 +330,21 @@ export async function runCode(text: string, tools: Tool[], ctx: Context, notice:
           if (!tool.readonly) wrote = true
           let result: Frame
           try {
-            const output = await tool.run(tool.structured ? { ...args, format: "json" } : args, { ...ctx, signal: stop.signal })
+            const output = await tool.run(tool.structured ? { ...args, format: "json" } : args, {
+              ...ctx,
+              signal: stop.signal,
+            })
             if (tool.structured) {
               let reply: unknown
-              try { reply = JSON.parse(output) }
-              catch { throw new Error("the tool returned invalid JSON") }
-              if (!object(reply) || typeof reply.text !== "string" || !object(reply.data)) throw new Error("the tool returned no { text, data }")
-              if (Buffer.byteLength(output) > 2 * resultLimit) throw new Error("the result exceeds 256 KiB; narrow the request")
+              try {
+                reply = JSON.parse(output)
+              } catch {
+                throw new Error("the tool returned invalid JSON")
+              }
+              if (!object(reply) || typeof reply.text !== "string" || !object(reply.data))
+                throw new Error("the tool returned no { text, data }")
+              if (Buffer.byteLength(output) > 2 * resultLimit)
+                throw new Error("the result exceeds 256 KiB; narrow the request")
               result = { type: "result", id, output: bounded(reply.text, resultLimit), data: reply.data }
             } else result = { type: "result", id, output: bounded(output, resultLimit) }
           } catch (e) {
@@ -287,7 +367,13 @@ export async function runCode(text: string, tools: Tool[], ctx: Context, notice:
         for await (const m of frames(child.stdout)) {
           if (closing) break
           if (!object(m)) throw new Error("invalid Code Mode message")
-          if (m.type === "call" && Number.isSafeInteger(m.id) && (m.id as number) > last && (m.name === null || typeof m.name === "string") && object(m.args)) {
+          if (
+            m.type === "call" &&
+            Number.isSafeInteger(m.id) &&
+            (m.id as number) > last &&
+            (m.name === null || typeof m.name === "string") &&
+            object(m.args)
+          ) {
             last = m.id as number
             if (last > maxCalls) throw new Error(`Code Mode allows at most ${maxCalls} nested calls`)
             if (m.name === null) {
@@ -296,14 +382,18 @@ export async function runCode(text: string, tools: Tool[], ctx: Context, notice:
             }
             const tool = allowed.get(m.name)
             const args = tool ? checked(tool, m.args) : "tool is not available for this turn"
-            if (tool && typeof args !== "string") { queue.push({ id: last, tool, args }); drain() }
-            else send(child.stdin, { type: "result", id: last, error: args })
+            if (tool && typeof args !== "string") {
+              queue.push({ id: last, tool, args })
+              drain()
+            } else send(child.stdin, { type: "result", id: last, error: args })
           } else if (m.type === "done" && typeof m.output === "string" && !active.size && !queue.length) {
             terminal = bounded(m.output, outputLimit)
             halt()
             break
-          } else if (m.type === "error" && typeof m.error === "string") { halt(bounded(m.error, errorLimit)); break }
-          else throw new Error("invalid Code Mode message")
+          } else if (m.type === "error" && typeof m.error === "string") {
+            halt(bounded(m.error, errorLimit))
+            break
+          } else throw new Error("invalid Code Mode message")
         }
       } catch (e) {
         halt(e instanceof Error ? e.message : "Code Mode failed")
@@ -316,13 +406,20 @@ export async function runCode(text: string, tools: Tool[], ctx: Context, notice:
         // Built-ins honor cancellation. A trusted extension may ignore it; don't hang the turn.
         if (inFlight.length) {
           let grace: ReturnType<typeof setTimeout> | undefined
-          await Promise.race([Promise.allSettled(inFlight), new Promise((ok) => { grace = setTimeout(ok, 2300) })])
+          await Promise.race([
+            Promise.allSettled(inFlight),
+            new Promise((ok) => {
+              grace = setTimeout(ok, 2300)
+            }),
+          ])
           clearTimeout(grace)
         }
       }
       if (terminal !== undefined) return terminal
       return `error: ${error || "Code Mode evaluator exited without a result" + (stderr.trim() ? `: ${stderr.trim()}` : "")}${wrote ? "\nA tool may already have changed state. Verify before retrying." : ""}`
-    } finally { launch.close() }
+    } finally {
+      launch.close()
+    }
   } catch (error) {
     return `error: Code Mode unavailable: ${error instanceof Error ? error.message : String(error)}`
   }
@@ -333,6 +430,12 @@ function label(name: string, args: Args): string {
   const safe = (value: string) => value.replace(/[\x00-\x1f\x7f]/g, " ").slice(0, 240)
   if (["read", "list", "grep", "write", "edit"].includes(name) && typeof args.path === "string")
     return `${name} ${safe(args.path)}${name === "read" && Number.isSafeInteger(args.line) ? `:${String(args.line)}` : ""}`
-  if (name === "git" && Array.isArray(args.args) && typeof args.args[0] === "string" && /^[a-z-]{1,20}$/.test(args.args[0])) return `git ${args.args[0]}`
+  if (
+    name === "git" &&
+    Array.isArray(args.args) &&
+    typeof args.args[0] === "string" &&
+    /^[a-z-]{1,20}$/.test(args.args[0])
+  )
+    return `git ${args.args[0]}`
   return safe(name)
 }

@@ -15,10 +15,20 @@ const catalog: Catalog = {
     models: {
       "glm-5.3": { id: "glm-5.3", name: "GLM 5.3" },
       "beam-free": { id: "beam-free", name: "Beam Free", cost: { input: 0, output: 0 } },
-      "minimax-m3": { id: "minimax-m3", name: "MiniMax M3", provider: { npm: "@ai-sdk/anthropic", api: "https://opencode.ai/inference/go/anthropic/v1" } },
+      "minimax-m3": {
+        id: "minimax-m3",
+        name: "MiniMax M3",
+        provider: { npm: "@ai-sdk/anthropic", api: "https://opencode.ai/inference/go/anthropic/v1" },
+      },
     },
   },
-  openai: { id: "openai", name: "OpenAI", env: ["OPENAI_API_KEY"], npm: "@ai-sdk/openai", models: { "gpt-5.5": { id: "gpt-5.5", name: "GPT-5.5" } } },
+  openai: {
+    id: "openai",
+    name: "OpenAI",
+    env: ["OPENAI_API_KEY"],
+    npm: "@ai-sdk/openai",
+    models: { "gpt-5.5": { id: "gpt-5.5", name: "GPT-5.5" } },
+  },
 }
 
 describe("catalog", () => {
@@ -32,7 +42,10 @@ describe("catalog", () => {
 
   test("OpenCode's free-tier models, which answer 403 outside OpenCode, aren't offered", () => {
     assert.throws(() => find(catalog, "opencode-go/beam-free"), /free only inside OpenCode/)
-    assert.deepEqual(usable(catalog, "opencode-go").map((m) => m.id), ["glm-5.3", "minimax-m3"])
+    assert.deepEqual(
+      usable(catalog, "opencode-go").map((m) => m.id),
+      ["glm-5.3", "minimax-m3"],
+    )
   })
 
   test("a model named without its provider gets a suggestion", () => {

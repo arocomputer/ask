@@ -24,18 +24,29 @@ function dir(): string {
 
 /** Process ids of the shared readers this process has started and not yet stopped. */
 function readers(): string[] {
-  return execFileSync("ps", ["-axww", "-o", "pid=,ppid=,args="], { encoding: "utf8" }).split("\n")
-    .map((l) => l.trim().split(/\s+/)).filter(([, parent, ...args]) => Number(parent) === process.pid && args.includes("__serve")).map(([pid]) => pid)
+  return execFileSync("ps", ["-axww", "-o", "pid=,ppid=,args="], { encoding: "utf8" })
+    .split("\n")
+    .map((l) => l.trim().split(/\s+/))
+    .filter(([, parent, ...args]) => Number(parent) === process.pid && args.includes("__serve"))
+    .map(([pid]) => pid)
 }
 
 describe("tools", () => {
-  test("directory/symlink replacement cannot send reads or writes outside the OS grants", { timeout: 20_000 }, async () => {
-    const d = dir(), outside = mkdtempSync(join(tmpdir(), "ask-race-secret-"))
-    mkdirSync(join(d, "target"))
-    writeFileSync(join(d, "target/file"), "inside")
-    writeFileSync(join(outside, "file"), "outside-race-canary")
-    const sandbox = await open(d)
-    const actor = spawn(process.execPath, ["-e", `
+  test(
+    "directory/symlink replacement cannot send reads or writes outside the OS grants",
+    { timeout: 20_000 },
+    async () => {
+      const d = dir(),
+        outside = mkdtempSync(join(tmpdir(), "ask-race-secret-"))
+      mkdirSync(join(d, "target"))
+      writeFileSync(join(d, "target/file"), "inside")
+      writeFileSync(join(outside, "file"), "outside-race-canary")
+      const sandbox = await open(d)
+      const actor = spawn(
+        process.execPath,
+        [
+          "-e",
+          `
       const fs = require('node:fs'), path = require('node:path');
       const [root, outside] = process.argv.slice(1);
       const target = path.join(root, 'target'), parked = path.join(root, 'parked');
@@ -46,19 +57,33 @@ describe("tools", () => {
         fs.unlinkSync(target); fs.renameSync(parked, target);
         if (!ready) { console.log('ready'); ready = true; }
       }
-    `, d, outside], { stdio: ["ignore", "pipe", "pipe"] })
-    const ended = once(actor, "exit")
-    try {
-      await once(actor.stdout!, "data")
-      for (let i = 0; i < 12; i++) {
-        const value = await all.read.run({ path: "target/file" }, { dir: d }).catch((e: Error) => e.message)
-        assert.doesNotMatch(value, /outside-race-canary/)
-        for (let k = 0; k < 50; k++) assert.doesNotMatch(await all.read.run({ path: "target/file" }, { dir: d, sandbox }).catch((e: Error) => e.message), /outside-race-canary/)
-        await all.write.run({ path: "target/file", content: "inside change" }, { dir: d }).catch(() => {})
+    `,
+          d,
+          outside,
+        ],
+        { stdio: ["ignore", "pipe", "pipe"] },
+      )
+      const ended = once(actor, "exit")
+      try {
+        await once(actor.stdout!, "data")
+        for (let i = 0; i < 12; i++) {
+          const value = await all.read.run({ path: "target/file" }, { dir: d }).catch((e: Error) => e.message)
+          assert.doesNotMatch(value, /outside-race-canary/)
+          for (let k = 0; k < 50; k++)
+            assert.doesNotMatch(
+              await all.read.run({ path: "target/file" }, { dir: d, sandbox }).catch((e: Error) => e.message),
+              /outside-race-canary/,
+            )
+          await all.write.run({ path: "target/file", content: "inside change" }, { dir: d }).catch(() => {})
+        }
+        assert.equal(readFileSync(join(outside, "file"), "utf8"), "outside-race-canary")
+      } finally {
+        actor.kill("SIGKILL")
+        await ended
+        await sandbox.close()
       }
-      assert.equal(readFileSync(join(outside, "file"), "utf8"), "outside-race-canary")
-    } finally { actor.kill("SIGKILL"); await ended; await sandbox.close() }
-  })
+    },
+  )
 
   test("a turn's reads share one confined child, which survives a cancelled read and ends with the turn", async () => {
     const d = dir()
@@ -70,10 +95,18 @@ describe("tools", () => {
       assert.match(await all.grep.run({ pattern: "two" }, { dir: d, sandbox }), /src\/a\.ts:2:two/)
       await assert.rejects(all.read.run({ path: "missing" }, { dir: d, sandbox }), /ENOENT|no such file/i)
       assert.deepEqual(readers(), first)
-      await assert.rejects(all.read.run({ path: "src/a.ts" }, { dir: d, sandbox, signal: AbortSignal.abort() }), /stopped/)
-      const both = await Promise.all([all.read.run({ path: "src/a.ts" }, { dir: d, sandbox }), all.read.run({ path: "notes.md" }, { dir: d, sandbox })])
+      await assert.rejects(
+        all.read.run({ path: "src/a.ts" }, { dir: d, sandbox, signal: AbortSignal.abort() }),
+        /stopped/,
+      )
+      const both = await Promise.all([
+        all.read.run({ path: "src/a.ts" }, { dir: d, sandbox }),
+        all.read.run({ path: "notes.md" }, { dir: d, sandbox }),
+      ])
       assert.match(both.join(), /one.*two words/s)
-    } finally { await sandbox.close() }
+    } finally {
+      await sandbox.close()
+    }
     for (let i = 0; readers().length && i < 100; i++) await new Promise((ok) => setTimeout(ok, 20))
     assert.deepEqual(readers(), [])
   })
@@ -82,8 +115,18 @@ describe("tools", () => {
     const d = dir()
     const replies: string[] = []
     const call = (name: string) => JSON.stringify({ name, args: { path: "new.txt", content: "x", args: ["status"] } })
-    await toolMain("__serve", (async function* () { yield call("write"); yield call("git") })(), (line) => replies.push(line))
-    assert.deepEqual(replies.map((r) => JSON.parse(r)), [{ error: "unknown filesystem tool" }, { error: "unknown filesystem tool" }])
+    await toolMain(
+      "__serve",
+      (async function* () {
+        yield call("write")
+        yield call("git")
+      })(),
+      (line) => replies.push(line),
+    )
+    assert.deepEqual(
+      replies.map((r) => JSON.parse(r)),
+      [{ error: "unknown filesystem tool" }, { error: "unknown filesystem tool" }],
+    )
     assert.equal(existsSync(join(d, "new.txt")), false)
   })
 
@@ -98,9 +141,14 @@ describe("tools", () => {
     const sandbox = await open(d)
     try {
       execFileSync("git", ["init", "-q", join(d, "new-repository")])
-      await assert.rejects(all.write.run({ path: "new-repository/.git/config", content: "poison" }, { dir: d, sandbox }), /EACCES|EPERM|EROFS/)
+      await assert.rejects(
+        all.write.run({ path: "new-repository/.git/config", content: "poison" }, { dir: d, sandbox }),
+        /EACCES|EPERM|EROFS/,
+      )
       assert.doesNotMatch(readFileSync(join(d, "new-repository/.git/config"), "utf8"), /poison/)
-    } finally { await sandbox.close() }
+    } finally {
+      await sandbox.close()
+    }
   })
 
   test("hard-link aliases cannot expose environment secrets through read or grep", async () => {
@@ -131,13 +179,22 @@ describe("tools", () => {
     const outside = mkdtempSync(join(tmpdir(), "ask-secret-"))
     writeFileSync(join(outside, "secret"), "outside-canary")
     symlinkSync(outside, join(d, "out"))
-    await assert.rejects(all.read.run({ path: "out/secret" }, { dir: d }), /outside the working directory|EACCES|EPERM|ENOENT/)
+    await assert.rejects(
+      all.read.run({ path: "out/secret" }, { dir: d }),
+      /outside the working directory|EACCES|EPERM|ENOENT/,
+    )
   })
 
   test("a write can't land outside the working directory", async () => {
     const d = dir()
-    await assert.rejects(all.write.run({ path: "../escaped.txt", content: "x" }, { dir: d }), /outside the working directory|EACCES|EPERM/)
-    await assert.rejects(all.write.run({ path: "/tmp/escaped.txt", content: "x" }, { dir: d }), /outside the working directory|EACCES|EPERM/)
+    await assert.rejects(
+      all.write.run({ path: "../escaped.txt", content: "x" }, { dir: d }),
+      /outside the working directory|EACCES|EPERM/,
+    )
+    await assert.rejects(
+      all.write.run({ path: "/tmp/escaped.txt", content: "x" }, { dir: d }),
+      /outside the working directory|EACCES|EPERM/,
+    )
   })
 
   test("built-in writes cannot bypass Git metadata protection", async () => {
@@ -170,15 +227,20 @@ describe("tools", () => {
     const start = Date.now()
     const timer = setTimeout(() => controller.abort(), 300)
     try {
-      await assert.rejects(all.git.run({ args: ["diff", "--", "notes.md"] }, { dir: d, signal: controller.signal }), /stopped/)
+      await assert.rejects(
+        all.git.run({ args: ["diff", "--", "notes.md"] }, { dir: d, signal: controller.signal }),
+        /stopped/,
+      )
       assert.ok(Date.now() - start < 3000)
-    } finally { clearTimeout(timer) }
+    } finally {
+      clearTimeout(timer)
+    }
   })
 
   test("shell commands can't see provider keys", async () => {
     process.env.SOME_PROVIDER_API_KEY = "secret"
     try {
-      assert.equal(await all.shell.run({ command: "echo \"[$SOME_PROVIDER_API_KEY]\"" }, { dir: dir() }), "exit 0\n[]\n")
+      assert.equal(await all.shell.run({ command: 'echo "[$SOME_PROVIDER_API_KEY]"' }, { dir: dir() }), "exit 0\n[]\n")
     } finally {
       delete process.env.SOME_PROVIDER_API_KEY
     }
@@ -191,24 +253,42 @@ describe("tools", () => {
   test("list gives paths from the working directory, whatever directory it listed", async () => {
     const d = dir()
     assert.equal(await all.list.run({ path: "src" }, { dir: d }), "src/a.ts\nsrc/deep/")
-    assert.deepEqual(JSON.parse(await all.list.run({ path: "src", pattern: "*.ts", format: "json" }, { dir: d })).data, { paths: ["src/a.ts", "src/deep/b.ts"], truncated: false })
+    assert.deepEqual(
+      JSON.parse(await all.list.run({ path: "src", pattern: "*.ts", format: "json" }, { dir: d })).data,
+      { paths: ["src/a.ts", "src/deep/b.ts"], truncated: false },
+    )
   })
 
   test("an empty grep says how much it searched and what it left out", async () => {
     const d = dir()
-    assert.match(await all.grep.run({ pattern: "nowhere-at-all" }, { dir: d }), /^\(no matches in the \d+ files of the working directory\)$/)
-    assert.equal(await all.grep.run({ pattern: "nowhere-at-all", path: "src/deep" }, { dir: d }), "(no matches in 1 file under src/deep; the rest of the working directory was not searched)")
-    assert.equal(await all.grep.run({ pattern: "nowhere-at-all", path: "src/a.ts" }, { dir: d }), "(no matches in src/a.ts)")
+    assert.match(
+      await all.grep.run({ pattern: "nowhere-at-all" }, { dir: d }),
+      /^\(no matches in the \d+ files of the working directory\)$/,
+    )
+    assert.equal(
+      await all.grep.run({ pattern: "nowhere-at-all", path: "src/deep" }, { dir: d }),
+      "(no matches in 1 file under src/deep; the rest of the working directory was not searched)",
+    )
+    assert.equal(
+      await all.grep.run({ pattern: "nowhere-at-all", path: "src/a.ts" }, { dir: d }),
+      "(no matches in src/a.ts)",
+    )
   })
 
   test("grep searches for the text of a pattern that is not a regular expression, and says so", async () => {
     const d = dir()
     writeFileSync(join(d, "calls.ts"), "start(\nstop[\n")
-    assert.match(await all.grep.run({ pattern: "start(|stop[", glob: "calls.ts" }, { dir: d }), /^calls\.ts:1:start\(\ncalls\.ts:2:stop\[\n\[the pattern is not a valid regular expression \(.*\), so each \|-separated part was searched for as plain text\]$/)
+    assert.match(
+      await all.grep.run({ pattern: "start(|stop[", glob: "calls.ts" }, { dir: d }),
+      /^calls\.ts:1:start\(\ncalls\.ts:2:stop\[\n\[the pattern is not a valid regular expression \(.*\), so each \|-separated part was searched for as plain text\]$/,
+    )
   })
 
   test("grep reports path:line:text, limited by glob", async () => {
-    assert.equal(await all.grep.run({ pattern: "two", glob: "*.ts" }, { dir: dir() }), "src/a.ts:2:two\nsrc/deep/b.ts:1:const two = 2")
+    assert.equal(
+      await all.grep.run({ pattern: "two", glob: "*.ts" }, { dir: dir() }),
+      "src/a.ts:2:two\nsrc/deep/b.ts:1:const two = 2",
+    )
   })
 
   test("a read for Code Mode carries the unnumbered content whole beside the numbered text", async () => {
@@ -225,20 +305,34 @@ describe("tools", () => {
     writeFileSync(join(d, "records"), "😀".repeat(20000) + "\nnext")
     const page = JSON.parse(await all.read.run({ path: "records", format: "json" }, { dir: d })).data
     assert.ok(Buffer.byteLength(JSON.stringify(page.content)) <= 64 * 1024)
-    assert.equal([...page.content].every((character) => character === "😀"), true)
+    assert.equal(
+      [...page.content].every((character) => character === "😀"),
+      true,
+    )
     assert.deepEqual([page.clipped, page.nextLine], [true, 2])
-    assert.equal(JSON.parse(await all.read.run({ path: "records", line: page.nextLine, format: "json" }, { dir: d })).data.content, "next")
+    assert.equal(
+      JSON.parse(await all.read.run({ path: "records", line: page.nextLine, format: "json" }, { dir: d })).data.content,
+      "next",
+    )
   })
 
   test("grep takes (?i) as the flag other regex dialects make it", async () => {
-    assert.equal(await all.grep.run({ pattern: "(?i)CONST TWO", glob: "*.ts" }, { dir: dir() }), "src/deep/b.ts:1:const two = 2")
-    assert.equal(await all.grep.run({ pattern: "nothing|(?i)CONST TWO", glob: "*.ts" }, { dir: dir() }), "src/deep/b.ts:1:const two = 2")
+    assert.equal(
+      await all.grep.run({ pattern: "(?i)CONST TWO", glob: "*.ts" }, { dir: dir() }),
+      "src/deep/b.ts:1:const two = 2",
+    )
+    assert.equal(
+      await all.grep.run({ pattern: "nothing|(?i)CONST TWO", glob: "*.ts" }, { dir: dir() }),
+      "src/deep/b.ts:1:const two = 2",
+    )
   })
 
   test("structured grep separates paths and lines and reports truncation", async () => {
     const d = dir()
     writeFileSync(join(d, "notes:today"), "marker: details\n".repeat(201))
-    const result = JSON.parse(await all.grep.run({ path: "notes:today", pattern: "marker", limit: 3, format: "json" }, { dir: d })).data
+    const result = JSON.parse(
+      await all.grep.run({ path: "notes:today", pattern: "marker", limit: 3, format: "json" }, { dir: d }),
+    ).data
     assert.deepEqual(result.matches[0], { path: "notes:today", line: 1, text: "marker: details" })
     assert.equal(result.matches.length, 3)
     assert.equal(result.truncated, true)
@@ -280,7 +374,10 @@ describe("tools", () => {
   })
 
   test("shell keeps the start and the end of long output", async () => {
-    const out = await all.shell.run({ command: "echo first; head -c 100000 /dev/zero | tr '\\0' x; echo; echo last" }, { dir: dir() })
+    const out = await all.shell.run(
+      { command: "echo first; head -c 100000 /dev/zero | tr '\\0' x; echo; echo last" },
+      { dir: dir() },
+    )
     assert.match(out, /^exit 0\nfirst\n/)
     assert.match(out, /bytes cut/)
     assert.match(out, /last\n$/)
@@ -289,12 +386,23 @@ describe("tools", () => {
 
 describe("fetch", () => {
   test("refuses this machine, the local network and cloud metadata, and anything but http", async () => {
-    for (const url of ["http://127.0.0.1:9/", "http://localhost/", "http://169.254.169.254/latest/", "http://[::1]/", "file:///etc/passwd"])
+    for (const url of [
+      "http://127.0.0.1:9/",
+      "http://localhost/",
+      "http://169.254.169.254/latest/",
+      "http://[::1]/",
+      "file:///etc/passwd",
+    ])
       await assert.rejects(fetch.run({ url }, { dir: "." }), /private address|only http/, url)
   })
 
   test("turns HTML into readable text", () => {
-    assert.equal(text("<html><head><title>x</title></head><body><script>bad()</script><h1>Title</h1><p>A &amp; B&#33;</p><ul><li>one</li></ul></body></html>"), "Title\nA & B!\n- one")
+    assert.equal(
+      text(
+        "<html><head><title>x</title></head><body><script>bad()</script><h1>Title</h1><p>A &amp; B&#33;</p><ul><li>one</li></ul></body></html>",
+      ),
+      "Title\nA & B!\n- one",
+    )
   })
 })
 
@@ -316,7 +424,9 @@ describe("search", () => {
   test("reads DuckDuckGo's results page, ads left out, addresses unwrapped", () => {
     const page = `<div class="result results_links results_links_deep result--ad"><a rel="nofollow" class="result__a" href="https://duckduckgo.com/y.js?ad=1">Ad</a></div>
 <div class="result results_links results_links_deep web-result"><h2><a rel="nofollow" class="result__a" href="//duckduckgo.com/l/?uddg=https%3A%2F%2Fbun.sh%2F&amp;rut=abc">Bun &mdash; <b>fast</b></a></h2><a class="result__snippet" href="//x">A <b>JavaScript</b> runtime &amp; toolkit</a></div>`
-    assert.deepEqual(results(page), [{ title: "Bun — fast", url: "https://bun.sh/", snippet: "A JavaScript runtime & toolkit" }])
+    assert.deepEqual(results(page), [
+      { title: "Bun — fast", url: "https://bun.sh/", snippet: "A JavaScript runtime & toolkit" },
+    ])
   })
 
   test("reads the lite page, Mwmbl's and Wikipedia's answers, the engines tried when DuckDuckGo turns a search away", () => {
@@ -324,11 +434,28 @@ describe("search", () => {
 <tr><td class='result-snippet'>
   Fast <b>JavaScript</b> runtime
 </td></tr>`
-    assert.deepEqual(lite(page), [{ title: "Releases: oven-sh/bun", url: "https://github.com/oven-sh/bun/releases", snippet: "Fast JavaScript runtime" }])
-    const answer = [{ url: "https://bun.sh/", title: [{ value: "Bun", is_bold: true }, { value: " docs" }], extract: [{ value: "All in one" }] }, { url: "javascript:x", title: "bad" }]
+    assert.deepEqual(lite(page), [
+      {
+        title: "Releases: oven-sh/bun",
+        url: "https://github.com/oven-sh/bun/releases",
+        snippet: "Fast JavaScript runtime",
+      },
+    ])
+    const answer = [
+      {
+        url: "https://bun.sh/",
+        title: [{ value: "Bun", is_bold: true }, { value: " docs" }],
+        extract: [{ value: "All in one" }],
+      },
+      { url: "javascript:x", title: "bad" },
+    ]
     assert.deepEqual(mwmbl(answer), [{ title: "Bun docs", url: "https://bun.sh/", snippet: "All in one" }])
-    const wiki = { query: { search: [{ title: "Bun (software)", snippet: '<span class="searchmatch">Bun</span> is a runtime' }] } }
-    assert.deepEqual(wikipedia(wiki), [{ title: "Bun (software)", url: "https://en.wikipedia.org/wiki/Bun_(software)", snippet: "Bun is a runtime" }])
+    const wiki = {
+      query: { search: [{ title: "Bun (software)", snippet: '<span class="searchmatch">Bun</span> is a runtime' }] },
+    }
+    assert.deepEqual(wikipedia(wiki), [
+      { title: "Bun (software)", url: "https://en.wikipedia.org/wiki/Bun_(software)", snippet: "Bun is a runtime" },
+    ])
   })
 })
 
@@ -348,7 +475,17 @@ describe("environment files", () => {
 describe("git", () => {
   test("shows uncommitted changes without executing textconv or fsmonitor", async () => {
     const dir = mkdtempSync(join(tmpdir(), "ask-git-"))
-    const run = (...args: string[]) => execFileSync("git", args, { cwd: dir, env: { ...process.env, GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@t", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@t" } })
+    const run = (...args: string[]) =>
+      execFileSync("git", args, {
+        cwd: dir,
+        env: {
+          ...process.env,
+          GIT_AUTHOR_NAME: "t",
+          GIT_AUTHOR_EMAIL: "t@t",
+          GIT_COMMITTER_NAME: "t",
+          GIT_COMMITTER_EMAIL: "t@t",
+        },
+      })
     run("init", "-q")
     writeFileSync(join(dir, "a.txt"), "one\n")
     writeFileSync(join(dir, ".gitattributes"), "*.txt diff=evil\n")
@@ -365,7 +502,18 @@ describe("git", () => {
 
   test("looks around a repository, with branch and tag held to listing and nothing able to start a program", async () => {
     const dir = mkdtempSync(join(tmpdir(), "ask-git-"))
-    const run = (...args: string[]) => execFileSync("git", args, { cwd: dir, encoding: "utf8", env: { ...process.env, GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@t", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@t" } })
+    const run = (...args: string[]) =>
+      execFileSync("git", args, {
+        cwd: dir,
+        encoding: "utf8",
+        env: {
+          ...process.env,
+          GIT_AUTHOR_NAME: "t",
+          GIT_AUTHOR_EMAIL: "t@t",
+          GIT_COMMITTER_NAME: "t",
+          GIT_COMMITTER_EMAIL: "t@t",
+        },
+      })
     run("init", "-q", "-b", "main")
     writeFileSync(join(dir, "a.txt"), "needle here\n")
     run("add", ".")
@@ -373,7 +521,10 @@ describe("git", () => {
     assert.equal(await git.run({ args: ["ls-files"] }, { dir }), "a.txt\n")
     assert.equal(await git.run({ args: ["grep", "-n", "needle"] }, { dir }), "a.txt:1:needle here\n")
     assert.equal(await git.run({ args: ["grep", "-c", "needle"] }, { dir }), "a.txt:1\n")
-    assert.equal(await git.run({ args: ["grep", "-inC1", "-e", "NEEDLE", "--", "a.txt"] }, { dir }), "a.txt:1:needle here\n")
+    assert.equal(
+      await git.run({ args: ["grep", "-inC1", "-e", "NEEDLE", "--", "a.txt"] }, { dir }),
+      "a.txt:1:needle here\n",
+    )
     assert.equal(await git.run({ args: ["cat-file", "-p", "HEAD:a.txt"] }, { dir }), "needle here\n")
     assert.equal(await git.run({ args: ["grep", "absent"] }, { dir }), "(no matches)")
     assert.equal(await git.run({ args: ["branch", "--show-current"] }, { dir }), "main\n")
@@ -382,15 +533,35 @@ describe("git", () => {
     await git.run({ args: ["branch", "planted"] }, { dir })
     await git.run({ args: ["tag", "planted"] }, { dir })
     assert.equal(run("branch", "--list") + run("tag", "--list"), "* main\n")
-    for (const args of [["branch", "-D", "main"], ["branch", "-m", "other"], ["branch", "-c", "main", "copy"], ["branch", "-C", "main", "copy"], ["branch", "--show-current", "planted"], ["tag", "-d", "v1"], ["tag", "-a", "v1", "-m", "x"]])
+    for (const args of [
+      ["branch", "-D", "main"],
+      ["branch", "-m", "other"],
+      ["branch", "-c", "main", "copy"],
+      ["branch", "-C", "main", "copy"],
+      ["branch", "--show-current", "planted"],
+      ["tag", "-d", "v1"],
+      ["tag", "-a", "v1", "-m", "x"],
+    ])
       await assert.rejects(git.run({ args }, { dir }), /only lists here/)
-    for (const args of [["grep", "-Oless", "needle"], ["grep", "--open-files-in-pager=less", "needle"], ["grep", "-nOless", "needle"], ["grep", "--open=less", "needle"], ["grep", "--no-ind", "needle"], ["cat-file", "--batch"], ["cat-file", "--filters", "HEAD:a.txt"], ["cat-file", "--textconv", "HEAD:a.txt"]])
+    for (const args of [
+      ["grep", "-Oless", "needle"],
+      ["grep", "--open-files-in-pager=less", "needle"],
+      ["grep", "-nOless", "needle"],
+      ["grep", "--open=less", "needle"],
+      ["grep", "--no-ind", "needle"],
+      ["cat-file", "--batch"],
+      ["cat-file", "--filters", "HEAD:a.txt"],
+      ["cat-file", "--textconv", "HEAD:a.txt"],
+    ])
       await assert.rejects(git.run({ args }, { dir }), /isn't allowed/)
   })
 
   test("takes only read-only commands, and nothing that reads outside the repository or writes a file", async () => {
     await assert.rejects(git.run({ args: ["push"] }, { dir: "." }), /git takes one of/)
-    await assert.rejects(git.run({ args: ["diff", "--no-index", "/etc/passwd", "/dev/null"] }, { dir: "." }), /isn't allowed/)
+    await assert.rejects(
+      git.run({ args: ["diff", "--no-index", "/etc/passwd", "/dev/null"] }, { dir: "." }),
+      /isn't allowed/,
+    )
     await assert.rejects(git.run({ args: ["log", "--output=/tmp/x"] }, { dir: "." }), /isn't allowed/)
   })
 
@@ -398,7 +569,10 @@ describe("git", () => {
     const d = dir()
     for (const flag of ["--contents", "--cont=.env", "--ignore-revs-file=.env"])
       await assert.rejects(git.run({ args: ["blame", flag, ".env", "a.txt"] }, { dir: d }), /isn't allowed/)
-    await assert.rejects(git.run({ args: ["diff", "/dev/null", "/etc/hostname"] }, { dir: d }), /outside the working directory/)
+    await assert.rejects(
+      git.run({ args: ["diff", "/dev/null", "/etc/hostname"] }, { dir: d }),
+      /outside the working directory/,
+    )
     await assert.rejects(git.run({ args: ["diff", "a.txt", ".env"] }, { dir: d }), /environment file/)
   })
 })

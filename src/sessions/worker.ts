@@ -27,7 +27,10 @@ export function launch(s: Session) {
   const script = fileURLToPath(new URL(import.meta.url.endsWith(".ts") ? "../cli.ts" : "../cli.js", import.meta.url))
   const args = script.startsWith("/$bunfs") ? [] : [script]
   const out = openSync(join(s.folder, "log"), "a", 0o600)
-  const child = spawn(process.execPath, [...args, "__worker", s.folder], { detached: true, stdio: ["ignore", out, out] })
+  const child = spawn(process.execPath, [...args, "__worker", s.folder], {
+    detached: true,
+    stdio: ["ignore", out, out],
+  })
   closeSync(out)
   if (!child.pid) {
     unlock(s)
@@ -43,10 +46,22 @@ export function launch(s: Session) {
  * one and sends the earlier conversation along as history, so a session can move between ask's
  * loop and any harness.
  */
-async function runHarness(h: Home, s: Session, name: string, common: Omit<Parameters<Harness["run"]>[0], "session" | "settings" | "onSession">, resuming: boolean): Promise<Outcome> {
+async function runHarness(
+  h: Home,
+  s: Session,
+  name: string,
+  common: Omit<Parameters<Harness["run"]>[0], "session" | "settings" | "onSession">,
+  resuming: boolean,
+): Promise<Outcome> {
   const x = await harness(h, name)
   const usage = { input: 0, output: 0, cached: 0 }
-  if (!x) return { error: { message: `no harness called ${name}`, hint: `run ask install ${name}` }, messages: common.messages, usage, steps: 0 }
+  if (!x)
+    return {
+      error: { message: `no harness called ${name}`, hint: `run ask install ${name}` },
+      messages: common.messages,
+      usage,
+      steps: 0,
+    }
   const n = s.turns.length
   const own = s.harness?.name === name && s.harness.turn === (resuming ? n : n - 1) ? s.harness.session : undefined
   let { messages, prompt } = common
@@ -118,8 +133,10 @@ async function execute(h: Home, s: Session, signal?: AbortSignal) {
     }
     // A killed worker must not redefine the baseline after it already changed files.
     const baseline = join(s.folder, `before-${s.turns.length}.json`)
-    const prior = t.write ? readJSON<{ root: string; head: string; files: [string, string][] } | undefined>(baseline, undefined) : undefined
-    const before = t.write ? prior ? { ...prior, files: new Map(prior.files) } : snapshot(s.dir) : undefined
+    const prior = t.write
+      ? readJSON<{ root: string; head: string; files: [string, string][] } | undefined>(baseline, undefined)
+      : undefined
+    const before = t.write ? (prior ? { ...prior, files: new Map(prior.files) } : snapshot(s.dir)) : undefined
     if (before && !prior) writeJSON(baseline, { ...before, files: [...before.files] })
     const timeout = AbortSignal.timeout(t.timeout * 1000)
     let messages = transcript(s)
@@ -128,7 +145,8 @@ async function execute(h: Home, s: Session, signal?: AbortSignal) {
     // An earlier turn that ended before its first save left no message. Its prompt is still part
     // of the conversation, and readers find each turn by counting prompts.
     const unsaved = s.turns.slice(asked, -1)
-    if (unsaved.length) messages = [...interrupted(messages), ...unsaved.map((x): Message => ({ role: "user", text: x.prompt }))]
+    if (unsaved.length)
+      messages = [...interrupted(messages), ...unsaved.map((x): Message => ({ role: "user", text: x.prompt }))]
     const onUpdate = (messages: Message[], usage: Usage) => {
       saveTranscript(s, messages)
       t.state = "running"
@@ -166,10 +184,12 @@ async function execute(h: Home, s: Session, signal?: AbortSignal) {
               writeJSON(join(s.folder, "checkpoint.json"), checkpoint)
             },
             onAction(action) {
-              const actions = t.actions ??= []
+              const actions = (t.actions ??= [])
               if (action.state === "started") actions.push(action)
               else {
-                const i = actions.findLastIndex((a) => a.at === action.at && a.script === action.script && a.id === action.id)
+                const i = actions.findLastIndex(
+                  (a) => a.at === action.at && a.script === action.script && a.id === action.id,
+                )
                 if (i >= 0) actions[i] = action
               }
               save(s)
@@ -181,7 +201,9 @@ async function execute(h: Home, s: Session, signal?: AbortSignal) {
             search: web,
             allow: t.tools,
             code: t.codemode === true,
-            off: Object.entries(readJSON<Config>(h.config, {}).tools ?? {}).flatMap(([name, on]) => (on === false ? [name] : [])),
+            off: Object.entries(readJSON<Config>(h.config, {}).tools ?? {}).flatMap(([name, on]) =>
+              on === false ? [name] : [],
+            ),
           })
     saveTranscript(s, r.messages)
     t.usage = r.usage
@@ -193,7 +215,10 @@ async function execute(h: Home, s: Session, signal?: AbortSignal) {
       t.state = "stopped"
     } else if (timeout.aborted) {
       t.state = "failed"
-      t.error = { message: `timed out after ${t.timeout} seconds`, hint: "continue the session to let it go on, or give the task a longer timeout" }
+      t.error = {
+        message: `timed out after ${t.timeout} seconds`,
+        hint: "continue the session to let it go on, or give the task a longer timeout",
+      }
     } else {
       t.state = "failed"
       t.error = r.error
@@ -212,7 +237,10 @@ async function execute(h: Home, s: Session, signal?: AbortSignal) {
     t.state = signal?.aborted ? "stopped" : "failed"
     t.error = { message: (err as Error).message }
   } finally {
-    try { await sandbox?.close() }
-    finally { finish() }
+    try {
+      await sandbox?.close()
+    } finally {
+      finish()
+    }
   }
 }

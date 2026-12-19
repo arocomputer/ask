@@ -31,7 +31,10 @@ export async function run(h: Home, argv: string[]): Promise<number> {
   if (name === "skill") {
     const { paths, errors } = skill.remove(h)
     if (!paths.length && !errors.length) say("Ask's skill isn't installed")
-    for (const p of paths) say(`${p.kind === "settings" ? "Restored native delegation settings in" : p.restored ? "Restored your earlier skill at" : "Removed"} ${p.path}`)
+    for (const p of paths)
+      say(
+        `${p.kind === "settings" ? "Restored native delegation settings in" : p.restored ? "Restored your earlier skill at" : "Removed"} ${p.path}`,
+      )
     for (const error of errors) say(`${st.bold("error")}  ${error}`)
     return errors.length ? 1 : 0
   }
