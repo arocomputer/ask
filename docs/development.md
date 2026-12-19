@@ -77,7 +77,7 @@ in the `Release` environment, which only `v*` tags can use and which waits for t
 approval. `Release` holds its own copy of `BOT_TOKEN`, for the Homebrew tap.
 
 1. **verify**: the stable tag is on main, its exact commit passed main push CI, and
-   `CHANGELOG.md` has exactly one nonempty section for it; `./x check` and actionlint.
+   `CHANGELOG.md` has exactly one nonempty section for it; `./x check`.
    Maintainer-pushed tags pass the same gates. Then `scripts/release/package.sh` builds all that
    will be published, so it exists before anyone approves it. It compiles ask with Bun into one file for macOS and
    Linux (arm64 and amd64), in archives named `ask_vX.Y.Z_OS_ARCH.tar.gz`, with the version
