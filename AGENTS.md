@@ -13,7 +13,7 @@ or Bun.
 ./x test test/cli.test.ts                # one area, under both runtimes
 node --test --test-name-pattern="..." test/cli.test.ts   # one behavior
 bun src/cli.ts doctor                    # run this checkout (node src/cli.ts works too)
-scripts/release/release.sh vX.Y.Z        # prepare a changelog PR, then dispatch the checked main commit
+gh workflow run release.yml -f tag=vX.Y.Z   # open the release's pull request; merging it is the release
 ```
 
 `./x help` lists the rest. CI runs the same commands.
@@ -60,9 +60,9 @@ or the site refuses the sync and keeps what it had.
 - A user-visible change gets a `CHANGELOG.md` bullet under `## Unreleased`, in its `### New`,
   `### Improved` or `### Fixed` list (the shape is at the top of that file), and an update to
   `docs/`.
-- Never choose a version number or release on your own. Before running
-  `scripts/release/release.sh`, in either step, or pushing a tag, ask the owner which version to
-  release and wait for their go-ahead. Suggest a number if you like, but the owner decides.
+- Never choose a version number or release on your own. Before running the release workflow or
+  merging the pull request it opens, ask the owner which version to release and wait for their
+  go-ahead. Merging that pull request is the release. Suggest a number if you like, but the owner decides.
 
 ## Skills
 
