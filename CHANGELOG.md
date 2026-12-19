@@ -25,6 +25,16 @@ Shared model clients
 ### Fixed
 
 - Ask stops before running tools on broken streams or duplicate call IDs. It reports refusals and pauses separately and flags incomplete token counts in `ask show`.
+- Stopping a Claude Code or Codex task now ends it even when it ignores the request to stop.
+- `read` and `grep` open installed packages whose files are hard links, as Bun, pnpm and uv make them.
+- Write tasks work in a repository cloned from a local folder.
+- A Codex task keeps its answer after an error Codex recovered from, and an error that only mentions a login no longer says you're signed out.
+- When summarizing a long conversation early fails, Ask no longer pays to retry it on every step.
+- Resuming a stopped or failed task yourself no longer warns that your environment stops subagents.
+- A turn that ended before saving anything keeps its prompt, so later turns show the right steps.
+- A task timeout too long for a timer is refused instead of ending the task at once.
+- `fetch` reads pages with malformed character codes.
+- The `git` tool's `diff` and `blame` no longer print environment files or files outside the task's folder.
 - `ask settings` links to Fireworks AI's API key page at its new address.
 - A follow-up sent the moment a task finishes no longer fails with "still running".
 

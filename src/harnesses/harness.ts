@@ -93,18 +93,27 @@ export function locate(command: string, extra: string[] = []): string | undefine
 
 export const home = homedir()
 
+/** How long a stopped harness gets to save and exit: less than `stop` gives ask's own worker. */
+const grace = 3_000
+
 /**
  * Runs a harness's CLI in its own process group, so stopping it stops everything it started,
+ * by force when it doesn't end by itself,
  * writing `input` to its stdin and handing each line of stdout to `onLine`. Resolves with its
  * exit status and the end of its stderr.
  */
 export function execute(o: { command: string; args: string[]; env: NodeJS.ProcessEnv; dir: string; input: string; signal?: AbortSignal; onLine(line: string): void }): Promise<{ code: number | null; stderr: string }> {
   return new Promise((done) => {
     const child = spawn(o.command, o.args, { cwd: o.dir, env: o.env, detached: true, stdio: ["pipe", "pipe", "pipe"] })
-    const stop = () => {
+    const signal = (sig: NodeJS.Signals) => {
       try {
-        process.kill(-child.pid!, "SIGTERM")
+        process.kill(-child.pid!, sig)
       } catch {}
+    }
+    let force: NodeJS.Timeout | undefined
+    const stop = () => {
+      signal("SIGTERM")
+      force = setTimeout(() => signal("SIGKILL"), grace)
     }
     o.signal?.addEventListener("abort", stop, { once: true })
     let stderr = ""
@@ -122,6 +131,9 @@ export function execute(o: { command: string; args: string[]; env: NodeJS.Proces
     })
     child.on("close", (code) => {
       o.signal?.removeEventListener("abort", stop)
+      clearTimeout(force)
+      // The CLI may have exited and left something it started behind.
+      if (force) signal("SIGKILL")
       if (buffer) o.onLine(buffer)
       done({ code, stderr })
     })

@@ -33,7 +33,7 @@ all tasks when one finishes or the wait expires. `wait` belongs to the request.
 | `dir` | Working folder. Defaults to the current directory. |
 | `effort` | Reasoning effort such as `low`, `medium` or `high` |
 | `schema` | A JSON Schema for the answer |
-| `timeout` | Positive number of seconds per turn. Defaults to the configured timeout or 900 seconds. |
+| `timeout` | Positive number of seconds per turn, at most 2000000. Defaults to the configured timeout or 900 seconds. |
 
 Ask validates the whole batch before launching it. A validation error starts
 nothing. If a launch fails partway through, the response includes `error` and
