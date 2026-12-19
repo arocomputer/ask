@@ -247,7 +247,9 @@ describe("cli", { concurrency: 4 }, () => {
       writeFileSync(join(home, "config.json"), JSON.stringify({ model: "fake/m", codemode: true }))
       execFileSync("git", ["init", "-q"], { cwd: project })
       const { tasks } = await ask({ start: [{ prompt: "Task", write: true }] })
-      while (!existsSync(join(project, "added.txt"))) await new Promise((done) => setTimeout(done, 20))
+      // The shell creates the file before it writes to it, so wait for the content.
+      const added = join(project, "added.txt")
+      while (!existsSync(added) || !readFileSync(added, "utf8")) await new Promise((done) => setTimeout(done, 20))
       const folder = join(home, "sessions", tasks[0].id)
       const { pid } = JSON.parse(readFileSync(join(folder, "lock"), "utf8"))
       process.kill(pid, "SIGKILL")

@@ -15,8 +15,6 @@ each heading's colour, so keep to this shape.
 
 ## Unreleased
 
-## v0.1.1 · 2026-12-19
-
 Code Mode, faster reads and a tighter sandbox
 
 ### New

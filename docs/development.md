@@ -33,9 +33,10 @@ it only to change the engine, and review the lockfile and license notices when y
 
 ## Packaging
 
-`./x package` builds the four release archives and the Homebrew formula without publishing. It needs
-Zig (or `pip install ziglang`), npm and Ruby. It checks each archive's contents, each binary's
-system and architecture, and the checksums, and runs only the binary built for this machine.
+`./x package` builds everything a release publishes, without publishing it: the four archives, the
+npm package and the Homebrew formula. CI and the release run the same script. It needs Zig (or
+`pip install ziglang`), npm and Ruby. It checks each archive's contents, each binary's system and
+architecture, and the checksums, and runs only the binary built for this machine.
 
 ## Releasing
 
@@ -77,28 +78,27 @@ approval. `Release` holds its own copy of `BOT_TOKEN`, for the Homebrew tap.
 
 1. **verify**: the stable tag is on main, its exact commit passed main push CI, and
    `CHANGELOG.md` has exactly one nonempty section for it; `./x check` and actionlint.
-   Maintainer-pushed tags pass the same gates.
-2. **publish**: `scripts/release/package.sh` compiles ask with Bun into one file for macOS and
+   Maintainer-pushed tags pass the same gates. Then `scripts/release/package.sh` builds all that
+   will be published, so it exists before anyone approves it. It compiles ask with Bun into one file for macOS and
    Linux (arm64 and amd64), in archives named `ask_vX.Y.Z_OS_ARCH.tar.gz`, with the version
    from the tag. Each binary embeds the pinned QuickJS Wasm evaluator; archive validation
    executes a script with the host binary. The Linux archives also hold `ask.sandbox`, which `zig cc` compiles statically
    from `native/sandbox.c` for each architecture into `native/build/`, where `npm run build`
    picks it up for the npm package; the workflow installs zig with `pip install ziglang`.
-   The archives and `checksums.txt` receive build provenance; the GitHub release uses the
-   changelog section as its notes. The generated formula must pass Ruby syntax checking
-   before publication. `npm pack` makes the npm package at the tag's version, which gets
-   provenance and goes on the GitHub release with the archives. Then the shared `release/npm`
+   `npm pack` makes the npm package at the tag's version, and the generated formula must pass
+   Ruby syntax checking.
+2. **publish**, once approved: the archives, the npm package and `checksums.txt` receive build
+   provenance and go on the GitHub release, with the changelog section as its notes. Then the shared `release/npm`
    action publishes that same file to npm, under `next` for a pre-release; rerunning the job
    after a publish is safe. npm trusts the workflow through
    [trusted publishing](https://docs.npmjs.com/trusted-publishers), so there is no npm token,
    and adds provenance itself. The package's trusted publisher on npmjs.com names
    `arocomputer/ask`, `release.yml` and the `Release` environment, which allows only `v*` tags;
    a publish from anything else is refused. Finally the shared `release/formula` action
-   regenerates `Formula/ask.rb` in Aro's tap,
-   [arocomputer/homebrew-tap](https://github.com/arocomputer/homebrew-tap), from
-   `scripts/release/formula.sh`, and pushes it to the tap's main, where the tap's own check
+   puts the formula in Aro's tap,
+   [arocomputer/homebrew-tap](https://github.com/arocomputer/homebrew-tap), on the tap's main, where the tap's own check
    installs and tests it on macOS and Linux. It leaves the formula alone for a tag that isn't
-   GitHub's latest stable release (a pre-release never is), checking before generating and
+   GitHub's latest stable release (a pre-release never is), checking first and
    again before pushing. If the tap's main moves meanwhile, the push fails; rerun the job. An
    unchanged formula needs no commit.
 3. **install**: a real `install.sh` install of the release on both systems, then an install
