@@ -134,7 +134,7 @@ function keyed(h: Home, c: Catalog): string[] {
 }
 
 /** Picks a provider, takes its key, then its models and, if none is set, the default. */
-async function addProvider(h: Home, c: Catalog): Promise<boolean> {
+async function addProvider(h: Home, c: Catalog): Promise<void> {
   const rank = (id: string) => (common.includes(id) ? common.indexOf(id) : common.length)
   const items = providers(c)
     .filter((p) => apiKeyProviders.has(p.id))
@@ -157,39 +157,38 @@ async function addProvider(h: Home, c: Catalog): Promise<boolean> {
     const s = x?.status(settings(h, provider)) ?? { ready: false, detail: `${provider} isn't available` }
     if (!s.ready) {
       say(`${st.bold("not ready")}  ${s.detail}${s.fix ? `: ${s.fix}` : ""}`)
-      return false
+      return
     }
     say(s.detail)
     await chooseModels(h, c, provider)
     if (!config(h).model) await chooseDefault(h, c)
-    return true
+    return
   }
   if (provider === "chatgpt") {
-    if (!(await signIn(h))) return false
+    if (!(await signIn(h))) return
     const fresh = await catalog(h, true)
     if (!fresh.chatgpt) {
       say("error  ChatGPT listed no models for this account")
-      return false
+      return
     }
     await chooseModels(h, fresh, "chatgpt")
     if (!config(h).model) await chooseDefault(h, fresh)
-    return true
+    return
   }
   const env = credential(h, provider, c[provider].env ?? [])
   const reuse = env && (await confirm(`Use the ${c[provider].name} key from ${env.source}?`))
-  if (!reuse && !(await paste(h, c, provider))) return false
+  if (!reuse && !(await paste(h, c, provider))) return
   await chooseModels(h, c, provider)
   if (!config(h).model) await chooseDefault(h, c)
-  return true
 }
 
 /** Add a manually described Chat Completions endpoint and verify it before saving. */
-async function addCustomProvider(h: Home, c: Catalog): Promise<boolean> {
+async function addCustomProvider(h: Home, c: Catalog): Promise<void> {
   const name = (await input("Provider name")).trim()
-  if (!name) { say("Provider name cannot be empty"); return false }
+  if (!name) { say("Provider name cannot be empty"); return }
   let provider: string
-  try { provider = customID(name) } catch (err) { say((err as Error).message); return false }
-  if (c[provider]) { say(`${name} already exists; disconnect it first, or use a different name.`); return false }
+  try { provider = customID(name) } catch (err) { say((err as Error).message); return }
+  if (c[provider]) { say(`${name} already exists; disconnect it first, or use a different name.`); return }
 
   const rawURL = await input("API endpoint (base URL)")
   let baseURL: string
@@ -197,15 +196,15 @@ async function addCustomProvider(h: Home, c: Catalog): Promise<boolean> {
   try {
     baseURL = customBaseURL(rawURL, false)
     models = customModelIDs(await input("Model IDs (comma-separated)"))
-  } catch (err) { say((err as Error).message); return false }
+  } catch (err) { say((err as Error).message); return }
   const key = await secret("API key (leave blank if not required)")
   try { baseURL = customBaseURL(rawURL, !!key) }
-  catch (err) { say((err as Error).message); return false }
+  catch (err) { say((err as Error).message); return }
 
   const custom = { id: provider, name, baseURL, models }
   const candidates = { ...c, ...customEntry(custom) }
   const problem = await check(find(candidates, `${provider}/${models[0]}`), key, baseURL)
-  if (problem) { say(`${style(process.stderr).bold("error")}  Endpoint check failed: ${problem}`); return false }
+  if (problem) { say(`${style(process.stderr).bold("error")}  Endpoint check failed: ${problem}`); return }
 
   const auth = readJSON<Auth>(h.auth, {})
   auth[provider] = { ...(key ? { api_key: key } : {}), base_url: baseURL, custom: { name, models } }
@@ -214,7 +213,6 @@ async function addCustomProvider(h: Home, c: Catalog): Promise<boolean> {
   const fresh = { ...c, ...customEntry(custom) }
   await chooseModels(h, fresh, provider)
   if (!config(h).model) await chooseDefault(h, fresh)
-  return true
 }
 
 /**

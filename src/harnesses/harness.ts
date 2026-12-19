@@ -93,6 +93,9 @@ export function locate(command: string, extra: string[] = []): string | undefine
 
 export const home = homedir()
 
+/** What a harness is told when a turn resumes with nothing new to ask. */
+export const carryOn = "Carry on with the task where you left off, and finish it."
+
 /** How long a stopped harness gets to save and exit: less than `stop` gives ask's own worker. */
 const grace = 3_000
 

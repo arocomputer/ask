@@ -1,30 +1,18 @@
 // The agent interface: one JSON request in, one JSON response out. The command line reads a
 // request on stdin; the library and any other front end call `handle` with the same object.
+// `guide`, below, is the contract: every request, its fields and the response. `ask -h requests`
+// prints it and docs/requests.md explains it, so a change to one belongs in both.
 //
-// A request holds exactly one operation:
-//   {"start": [TASK, ...], "wait": SECONDS?}    start tasks; with wait, collect them as below
-//   {"collect": [ID, ...], "wait": SECONDS?}     block until one has finished (default 600s)
-//   {"continue": ID, "prompt": TEXT, ...}        a finished session's next turn, with TASK's options
-//   {"continue": ID}                             resume a stopped or failed turn
-//   {"stop": [ID, ...]}
-//   {"show": ID}                                 the session with the steps of its latest turn
-//   {"sessions": {"all"?: true}}                 the caller's sessions, newest first
-// TASK is {"prompt", "model"?, "write"?, "worktree"?, "dir"?, "effort"?, "schema"?, "timeout"?, "tools"?}.
-//
-// Every response is {"tasks": [RESULT, ...]} with a "hint" when the caller should change how it
-// waits, or {"error": {"message", "hint"}} for a request ask can't carry out. RESULT is {"id",
-// "state", "answer"?, "error"?, "changes"?, "commits"?, "worktree"?, "retrying"?, "activity"?,
-// "resumed"?, "task"?}; state is running, retrying, succeeded, failed or stopped. collect
-// restarts a turn whose worker was stopped, from where its transcript ends. A session records
-// the agent conversation that started it (extensions.ts `parent`) and the repository it came
-// from, so "sessions" lists only the caller's own unless it asks for all.
+// collect restarts a turn whose worker was stopped, from where its transcript ends. A session
+// records the agent conversation that started it (extensions.ts `parent`) and the repository it
+// came from, so "sessions" lists only the caller's own unless it asks for all.
 
 import { statSync } from "node:fs"
 import { resolve as absolute } from "node:path"
 import { checkConfig, maxTimeout, readJSON, type Config, type Home } from "../base/home.ts"
 import { resolve as model } from "./models.ts"
 import type { Failure } from "../agent/loop.ts"
-import { active, alive, claim, create, latest, list, lock, now, open, reload, save, scoped, status, transcript, unlock, worker, type Change, type Session, type State } from "./store.ts"
+import { active, alive, claim, create, generation, latest, list, lock, now, open, reload, running, save, scoped, status, transcript, unlock, worker, type Change, type Session, type State } from "./store.ts"
 import { parent } from "../harnesses/extensions.ts"
 import { support } from "../sandbox/confine.ts"
 import { activity, steps } from "../agent/steps.ts"
@@ -155,7 +143,7 @@ const ops = ["start", "collect", "continue", "stop", "show", "sessions"]
 export async function handle(h: Home, request: unknown): Promise<Response> {
   try {
     const tasks = await carry(h, request)
-    const fragile = tasks.some((t) => t.resumed) && tasks.some((t) => t.state === "running" || t.state === "retrying")
+    const fragile = tasks.some((t) => t.resumed) && tasks.some(running)
     return fragile ? { tasks, hint: fragileHint } : { tasks }
   } catch (err) {
     const e = err as Invalid
@@ -202,8 +190,8 @@ async function carry(h: Home, r: unknown): Promise<Result[]> {
         throw new Invalid(`${found.id} worked in the worktree ${found.worktree.path}, which is gone`, "start a new task instead")
       let s = lost(found) ?? reload(found)
       let last = latest(s)
-      let dead = running(s) && !alive(s)
-      if (!dead && running(s)) throw new Invalid(`${s.id} is still running`, `{"collect": ["${s.id}"]} first`)
+      let dead = running(latest(s)) && !alive(s)
+      if (!dead && running(latest(s))) throw new Invalid(`${s.id} is still running`, `{"collect": ["${s.id}"]} first`)
       // A worker saves its result just before it lets go of the turn, so give it a moment.
       for (const end = Date.now() + 5000; !dead && active(s) && Date.now() < end; ) await new Promise((ok) => setTimeout(ok, 20))
       const { continue: _, wait: __, ...rest } = req
@@ -218,11 +206,11 @@ async function carry(h: Home, r: unknown): Promise<Result[]> {
       const target = await chosen(h, t.model ?? last.model, capabilities)
       if (active(s) || !claim(s)) throw new Invalid(`${s.id} is changing or still running; collect it first`)
       const fresh = reload(s)
-      if (fresh.turns.length !== s.turns.length || (latest(fresh).generation ?? latest(fresh).resumed ?? 0) !== (last.generation ?? last.resumed ?? 0) || active(fresh))
+      if (fresh.turns.length !== s.turns.length || generation(latest(fresh)) !== generation(last) || active(fresh))
         throw new Invalid(`${s.id} changed while continuing; collect it first`)
       s = fresh
       last = latest(s)
-      dead = running(s)
+      dead = running(latest(s))
       if (dead) {
         Object.assign(last, { state: "failed", finished: now(), error: { message: "the worker stopped before the turn finished" } })
         delete last.retry
@@ -288,7 +276,7 @@ function result(s: Session): Result {
   if (s.worktree) r.worktree = s.worktree
   if (t.retry) r.retrying = t.retry
   if (t.resumed) r.resumed = t.resumed
-  if (t.state === "running" || t.state === "retrying") r.activity = activity(transcript(s), t.actions)
+  if (running(t)) r.activity = activity(transcript(s), t.actions)
   return r
 }
 
@@ -314,7 +302,7 @@ async function collect(sessions: Session[], wait: number): Promise<Result[]> {
         resume(found)
         return reload(found)
       }
-      if (found || !running(fresh)) done++
+      if (found || !running(latest(fresh))) done++
       return fresh
     })
     const fragile = sessions.some((s) => (latest(s).resumed ?? 0) > 0)
@@ -323,7 +311,6 @@ async function collect(sessions: Session[], wait: number): Promise<Result[]> {
   }
 }
 
-const running = (s: Session) => ["running", "retrying"].includes(latest(s).state)
 
 /**
  * The session freshly read, when its latest turn is marked running but no worker is running
@@ -331,9 +318,9 @@ const running = (s: Session) => ["running", "retrying"].includes(latest(s).state
  * just before it lets go of the turn.
  */
 function lost(s: Session): Session | undefined {
-  if (!running(s) || alive(s)) return undefined
+  if (!running(latest(s)) || alive(s)) return undefined
   const fresh = reload(s)
-  return running(fresh) && !alive(fresh) ? fresh : undefined
+  return running(latest(fresh)) && !alive(fresh) ? fresh : undefined
 }
 
 /**
@@ -345,12 +332,12 @@ function resume(s: Session) {
   if (active(s) || !claim(s)) return
   const fresh = reload(s)
   if (fresh.turns.length !== s.turns.length || latest(fresh).state === "succeeded" || active(fresh) ||
-      (latest(fresh).generation ?? latest(fresh).resumed ?? 0) !== (latest(s).generation ?? latest(s).resumed ?? 0)) return
+      generation(latest(fresh)) !== generation(latest(s))) return
   s = fresh
   lock(s)
   const t = latest(s)
-  t.generation = (t.generation ?? t.resumed ?? 0) + 1
-  if (running(s)) t.resumed = (t.resumed ?? 0) + 1
+  t.generation = generation(t) + 1
+  if (running(latest(s))) t.resumed = (t.resumed ?? 0) + 1
   t.state = "running"
   delete t.error
   delete t.finished
@@ -417,7 +404,7 @@ function begin(h: Home, t: Task, dir: string, model: string): Session {
  */
 async function stop(s: Session): Promise<Session> {
   s = reload(s)
-  if (!running(s)) return s
+  if (!running(latest(s))) return s
   if (!claim(s)) throw new Invalid(`${s.id} is changing; retry stop after collecting it`)
   let pid = worker(s)
   for (const end = Date.now() + 20_000; !pid && active(s) && Date.now() < end; pid = worker(s)) await new Promise((ok) => setTimeout(ok, 50))
@@ -442,8 +429,8 @@ async function stop(s: Session): Promise<Session> {
   }
   const fresh = reload(s)
   const t = latest(fresh)
-  t.generation = (t.generation ?? t.resumed ?? 0) + 1
-  if (t.state === "running" || t.state === "retrying") {
+  t.generation = generation(t) + 1
+  if (running(t)) {
     Object.assign(t, { state: "stopped", finished: now() })
     delete t.retry
     unlock(fresh)
