@@ -4,9 +4,6 @@ On macOS and Linux, the installer and Homebrew include the runtime. If you have
 Node.js 24 or newer, you can also use [npm](#npm). Choose one method, then
 [connect a model](#set-up).
 
-Coming from the Go version? [Check your settings and old sessions](migration.md)
-before upgrading.
-
 ## The installer
 
 ```sh
