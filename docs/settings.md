@@ -92,7 +92,7 @@ and `ask doctor` then exits 1. The key check sends one tiny request.
 
 ## Sandbox
 
-OS confinement is enabled by default. To disable it, add `"sandbox": false` to
+OS confinement for task tools and harnesses is enabled by default. To disable it, add `"sandbox": false` to
 `~/.ask/config.json` (or `$ASK_HOME/config.json`). Omit the field or set it to `true` to enable it.
 This is a config-only boolean, with no mode switcher or per-task override.
 
@@ -106,7 +106,21 @@ credential filtering, cancellation and output limits remain, but accessible cred
 are no longer protected by OS policy. `ask doctor` reports the disabled setting.
 
 `ask.sandbox` is a bundled, short-lived Linux helper executable, not a service or daemon.
-Disabled execution does not require it or bubblewrap.
+Disabled execution does not require it or bubblewrap, unless Code Mode is on.
+
+## Code Mode
+
+By default a subagent in Ask's own loop calls its tools directly. To have it write JavaScript
+over them instead, add `"codemode": true` to `~/.ask/config.json`. This is a config-only
+boolean, off unless set, with no per-task override. New turns take the setting; a turn
+that was interrupted continues the way it started. Claude Code and Codex are not affected.
+[Sessions](sessions.md#code-mode) describes what a script can do, and
+[the benchmark report](../bench/reports/2026-11-codemode.md) what it changed: fewer turns and
+tokens on every model tried, and less thorough diff reviews on one.
+
+The evaluator that runs the scripts is always confined, even with `"sandbox": false`. On Linux
+it needs working bubblewrap, Landlock and the `ask.sandbox` helper; `ask doctor` checks it
+when Code Mode is on.
 
 ## The files
 
@@ -126,6 +140,7 @@ Disabled execution does not require it or bubblewrap.
 - `timeout` is how many seconds a turn may run before it is stopped (default 900).
 - Set `tools` to `{"shell": false}` to disable the built-in shell. See `ask tools` and
   [turning tools off](extensions.md#turning-tools-off-and-replacing-them).
+- `codemode` set to `true` turns on [Code Mode](#code-mode) in Ask's own loop.
 - `extensions` and `harnesses` are what `ask install` turned on and how each harness runs. See
   [harness settings](agents.md#changing-how-a-harness-runs).
 

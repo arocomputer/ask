@@ -34,6 +34,13 @@ all tasks when one finishes or the wait expires. `wait` belongs to the request.
 | `effort` | Reasoning effort such as `low`, `medium` or `high` |
 | `schema` | A JSON Schema for the answer |
 | `timeout` | Positive number of seconds per turn, at most 2000000. Defaults to the configured timeout or 900 seconds. |
+| `tools` | Optional list of tool names allowed in this task. `[]` allows none; omitted uses all otherwise permitted tools. Built-in Ask models only. |
+
+For example, `{"prompt":"Fix the typo","write":true,"tools":["read","edit"]}` allows reading and
+editing, not shell or web tools. This list can only narrow access: tools turned off in settings
+stay off, and a read-only task still cannot edit. Unknown or unavailable names do not grant anything.
+The list limits which tools can be called, not what an allowed tool can do. For example, an
+allowed shell command can still read files under the shell sandbox's policy.
 
 Ask validates the whole batch before launching it. A validation error starts
 nothing. If a launch fails partway through, the response includes `error` and
@@ -60,6 +67,10 @@ and last model. You can change models, even across [harnesses](agents.md). The n
 turn accepts task fields except `dir` and `worktree`. Include `"write": true` again
 if the new turn needs to edit.
 
+If the last turn had a `tools` allowlist, a follow-up inherits it unless it supplies a replacement.
+A session with an allowlist cannot switch to an external harness; start a separate task instead.
+Narrowing a follow-up's allowlist doesn't erase tool results already in the conversation.
+
 Omit the prompt to resume a stopped or failed turn with its original settings.
 Only `wait` can accompany `continue` in that case. Collect a running session first.
 
@@ -78,7 +89,9 @@ Stops sessions. A stopped session can be continued or resumed.
 ```
 
 Inspect the latest turn. Its `steps` list shows every tool call it made, like `read src/auth.ts:40` or
-`shell npm test`, and any that failed.
+`shell npm test`, and any that failed. In Code Mode the steps are what each script did; one
+recorded as started but never finished is marked `outcome unknown`, so check what happened
+before retrying it.
 
 ## sessions
 

@@ -59,7 +59,9 @@ worktrees. Keep any worktree you intend to use for a follow-up.
 ## Read and write
 
 Built-in read tasks can list, search and read files. They can inspect Git history
-and changes with `status`, `diff`, `log`, `show` and `blame`. They have no shell
+and changes with `status`, `diff`, `log`, `show` and `blame`, and look around the
+repository with `grep`, `ls-files`, `ls-tree`, `rev-parse`, `rev-list`, `merge-base`,
+`cat-file`, and `branch` and `tag` to list. They have no shell
 or file editing tools. The file reader refuses `.env` and `.env.local`, and
 `grep` skips them. Example files such as `.env.example` remain readable. Both also
 pass over hard-linked files, which could be another name for one of those, except
@@ -102,4 +104,5 @@ seccomp inside the mounts. Before Linux 7.1, commands can’t use Unix sockets,
 so use one worker for Python process pools. macOS uses Seatbelt.
 
 Run `ask doctor` to check availability. With confinement enabled, built-in tasks
-refuse to run if the required sandbox is unavailable.
+refuse to run if the required sandbox is unavailable. Code Mode scripts always need it,
+even with confinement disabled.

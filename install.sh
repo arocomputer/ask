@@ -92,6 +92,7 @@ fi
 
 # Linux archives also hold the sandbox: its helper, bubblewrap and their sources.
 members=ask
+tar -tzf "$work/$archive" > "$work/members"
 if [ "$os" = linux ]; then members="ask ask.sandbox ask.bwrap ask.sandbox.sources.tar.gz"; fi
 # shellcheck disable=SC2086 # members is a word list on purpose
 tar -xzf "$work/$archive" -C "$work" $members
@@ -102,11 +103,19 @@ for m in $members; do
 done
 got=$("$work/ask" --version 2>/dev/null || true)
 [ "$got" = "ask version ${version#v}" ] || fail "$archive says it is \"$got\", not $version"
+if grep -qx 'LICENSE' "$work/members"; then
+  tar -xzf "$work/$archive" -C "$work" LICENSE
+  if [ ! -f "$work/LICENSE" ] || [ -L "$work/LICENSE" ]; then
+    fail "$archive has an invalid license file"
+  fi
+  mv "$work/LICENSE" "$work/ask.LICENSE"
+  members="$members ask.LICENSE"
+fi
 
 mkdir -p "$dir"
 for m in $members; do
   cp "$work/$m" "$dir/.$m.next"
-  case $m in *.tar.gz) chmod 644 "$dir/.$m.next" ;; *) chmod 755 "$dir/.$m.next" ;; esac
+  case $m in *.tar.gz | *.LICENSE) chmod 644 "$dir/.$m.next" ;; *) chmod 755 "$dir/.$m.next" ;; esac
   mv -f "$dir/.$m.next" "$dir/$m"
 done
 echo "Installed $dir/ask"
