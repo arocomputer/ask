@@ -5,6 +5,7 @@
 // Exit status: 0 handled, 1 failed, 2 a request or command ask can't carry out.
 
 import { realpathSync } from "node:fs"
+import { createInterface } from "node:readline"
 import { fileURLToPath } from "node:url"
 import { home } from "./base/home.ts"
 import { guide, handle } from "./sessions/protocol.ts"
@@ -93,7 +94,7 @@ export async function main(argv: string[]): Promise<number> {
   const h = home()
   const [first, ...rest] = argv
   if (first === "__tool") {
-    process.stdout.write(await toolMain(rest[0], await read()))
+    await toolMain(rest[0], createInterface({ input: process.stdin }), (line) => process.stdout.write(line))
     return 0
   }
   if (first === "__worker") {

@@ -103,6 +103,8 @@ export function policy(dir: string, tmp: string, write = true): Policy {
   tmp = realpathSync(tmp)
   const git = gitDir(dir)
   const protectedPaths: string[] = []
+  // Nested repositories count too, except in installed packages: looking through those took
+  // most of the time an edit needs, and package managers leave no repository there.
   const walk = (path: string) => {
     for (const entry of readdirSync(path, { withFileTypes: true })) {
       const child = join(path, entry.name)
@@ -113,7 +115,7 @@ export function policy(dir: string, tmp: string, write = true): Policy {
         const common = gitDir(path)
         if (common) protectedPaths.push(realpathSync(common))
       }
-      else if (entry.isDirectory()) walk(child)
+      else if (entry.isDirectory() && entry.name !== "node_modules") walk(child)
     }
   }
   if (write) {

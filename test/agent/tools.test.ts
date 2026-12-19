@@ -8,7 +8,7 @@ import { describe, test } from "node:test"
 import { fetch, text } from "../../src/agent/fetch.ts"
 import { lite, mwmbl, results, search, wikipedia } from "../../src/agent/search.ts"
 import { git } from "../../src/agent/git.ts"
-import { tools } from "../../src/agent/tools.ts"
+import { toolMain, tools } from "../../src/agent/tools.ts"
 import { open } from "../../src/sandbox/confine.ts"
 
 const all = Object.fromEntries(tools(true).map((t) => [t.name, t]))
@@ -22,12 +22,19 @@ function dir(): string {
   return d
 }
 
+/** Process ids of the shared readers working in `d`, found by their command line. */
+function readers(d: string): string[] {
+  return execFileSync("ps", ["-axww", "-o", "pid=,args="], { encoding: "utf8" }).split("\n")
+    .filter((l) => l.includes(d) && / __serve\b/.test(l)).map((l) => l.trim().split(" ")[0]).slice(0, 1)
+}
+
 describe("tools", () => {
   test("directory/symlink replacement cannot send reads or writes outside the OS grants", { timeout: 20_000 }, async () => {
     const d = dir(), outside = mkdtempSync(join(tmpdir(), "ask-race-secret-"))
     mkdirSync(join(d, "target"))
     writeFileSync(join(d, "target/file"), "inside")
     writeFileSync(join(outside, "file"), "outside-race-canary")
+    const sandbox = await open(d)
     const actor = spawn(process.execPath, ["-e", `
       const fs = require('node:fs'), path = require('node:path');
       const [root, outside] = process.argv.slice(1);
@@ -46,10 +53,45 @@ describe("tools", () => {
       for (let i = 0; i < 12; i++) {
         const value = await all.read.run({ path: "target/file" }, { dir: d }).catch((e: Error) => e.message)
         assert.doesNotMatch(value, /outside-race-canary/)
+        for (let k = 0; k < 50; k++) assert.doesNotMatch(await all.read.run({ path: "target/file" }, { dir: d, sandbox }).catch((e: Error) => e.message), /outside-race-canary/)
         await all.write.run({ path: "target/file", content: "inside change" }, { dir: d }).catch(() => {})
       }
       assert.equal(readFileSync(join(outside, "file"), "utf8"), "outside-race-canary")
-    } finally { actor.kill("SIGKILL"); await ended }
+    } finally { actor.kill("SIGKILL"); await ended; await sandbox.close() }
+  })
+
+  test("a turn's reads share one confined child, which survives a cancelled read and ends with the turn", async () => {
+    const d = dir()
+    const sandbox = await open(d)
+    const children = () => readers(d)
+    try {
+      await all.read.run({ path: "src/a.ts" }, { dir: d, sandbox })
+      const first = children()
+      assert.equal(first.length, 1)
+      assert.match(await all.grep.run({ pattern: "two" }, { dir: d, sandbox }), /src\/a\.ts:2:two/)
+      await assert.rejects(all.read.run({ path: "missing" }, { dir: d, sandbox }), /ENOENT|no such file/i)
+      assert.deepEqual(children(), first)
+      await assert.rejects(all.read.run({ path: "src/a.ts" }, { dir: d, sandbox, signal: AbortSignal.abort() }), /stopped/)
+      const both = await Promise.all([all.read.run({ path: "src/a.ts" }, { dir: d, sandbox }), all.read.run({ path: "notes.md" }, { dir: d, sandbox })])
+      assert.match(both.join(), /one.*two words/s)
+    } finally { await sandbox.close() }
+    for (let i = 0; children().length && i < 100; i++) await new Promise((ok) => setTimeout(ok, 20))
+    assert.deepEqual(children(), [])
+  })
+
+  test("a shared reader refuses tools that write or start a program", async () => {
+    const d = dir()
+    const replies: string[] = []
+    const call = (name: string) => JSON.stringify({ name, args: { path: "new.txt", content: "x", args: ["status"] } })
+    await toolMain("__serve", (async function* () { yield call("write"); yield call("git") })(), (line) => replies.push(line))
+    assert.deepEqual(replies.map((r) => JSON.parse(r)), [{ error: "unknown filesystem tool" }, { error: "unknown filesystem tool" }])
+    assert.equal(existsSync(join(d, "new.txt")), false)
+  })
+
+  test("text with a Unicode line separator reaches a confined tool whole", async () => {
+    const d = dir()
+    await all.write.run({ path: "line.txt", content: "a\u2028b" }, { dir: d })
+    assert.equal(readFileSync(join(d, "line.txt"), "utf8"), "a\u2028b")
   })
 
   test("a later file tool discovers newly created repository metadata in the same turn", async () => {

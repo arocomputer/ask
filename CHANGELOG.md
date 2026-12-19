@@ -19,11 +19,14 @@ Shared model clients
 
 ### Improved
 
+- `read`, `list` and `grep` share one confined process per turn, so after the first each takes under a millisecond
+  instead of about 85. Edits no longer search `node_modules` first, which more than halves their time in a large project.
 - Ask uses Aro AI for streamed requests and ChatGPT sign-in. Existing settings and accounts stay in Ask.
 - Ask is licensed under the Apache License 2.0, as Ai and Diffuse are. Releases up to v0.1.0 stay under MIT.
 
 ### Fixed
 
+- On Linux, confined commands can no longer read other programs' shared memory or your login session's kernel keyring.
 - Ask stops before running tools on broken streams or duplicate call IDs. It reports refusals and pauses separately and flags incomplete token counts in `ask show`.
 - Stopping a Claude Code or Codex task now ends it even when it ignores the request to stop.
 - `read` and `grep` open installed packages whose files are hard links, as Bun, pnpm and uv make them.
