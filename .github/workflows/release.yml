@@ -114,11 +114,24 @@ jobs:
         run: |
           bash <(curl -fsSL https://raw.githubusercontent.com/rhysd/actionlint/v1.7.12/scripts/download-actionlint.bash) 1.7.12 "$RUNNER_TEMP"
           "$RUNNER_TEMP/actionlint"
+      # Built before anyone is asked to approve it, with the command CI runs.
+      - name: Build and verify everything the release publishes
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          pip install --quiet ziglang==0.13.0
+          scripts/release/package.sh "$TAG" "$RUNNER_TEMP/release"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release
+          path: ${{ runner.temp }}/release/
+          if-no-files-found: error
+          retention-days: 7
 
   publish:
     needs: verify
     runs-on: ubuntu-latest
-    # Everything that publishes runs here, after the owner approves the Release environment;
+    # Publishes what verify built, after the owner approves the Release environment;
     # npm accepts a publish only from this workflow in it.
     environment:
       name: Release
@@ -135,30 +148,15 @@ jobs:
         with:
           package-manager-cache: false
           node-version: 24
-      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          bun-version-file: .bun-version
-          no-cache: true
-      - run: bun install --frozen-lockfile
-      - name: Build and verify archives and checksums
+          name: release
+          path: dist
+      - name: Name the npm package
+        id: package
         env:
           TAG: ${{ github.ref_name }}
-        run: |
-          pip install --quiet ziglang==0.13.0
-          scripts/release/package.sh "$TAG" dist
-      - name: Pack the npm package
-        id: pack
-        env:
-          TAG: ${{ github.ref_name }}
-        run: |
-          npm pkg set version="${TAG#v}"
-          echo "tarball=dist/$(npm pack --silent --pack-destination dist)" >> "$GITHUB_OUTPUT"
-      - name: Check generated Homebrew formula syntax
-        env:
-          TAG: ${{ github.ref_name }}
-        run: |
-          scripts/release/formula.sh "$TAG" dist/checksums.txt > "$RUNNER_TEMP/ask.rb"
-          ruby -c "$RUNNER_TEMP/ask.rb"
+        run: echo "tarball=dist/arocomputer-ask-${TAG#v}.tgz" >> "$GITHUB_OUTPUT"
       # Proves each archive was built here, from this tag: gh attestation verify FILE -R arocomputer/ask
       - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
@@ -184,12 +182,12 @@ jobs:
       - uses: arocomputer/actions/release/npm@3dac4b79e031cbedbf4babfc811bafa9076a8565 # release/npm/v1.0.0
         with:
           tag: ${{ github.ref_name }}
-          tarball: ${{ steps.pack.outputs.tarball }}
+          tarball: ${{ steps.package.outputs.tarball }}
       # Points Formula/ask.rb in Aro's tap at the release, unless it isn't the latest stable one.
       - uses: arocomputer/actions/release/formula@89588913026e6299859454010882bc015e1de012 # release/formula/v1.0.0
         with:
           tag: ${{ github.ref_name }}
-          formula: ${{ runner.temp }}/ask.rb
+          formula: dist/ask.rb
           tap: arocomputer/homebrew-tap
           name: ask
           token: ${{ secrets.BOT_TOKEN }}

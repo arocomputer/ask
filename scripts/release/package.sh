@@ -1,5 +1,6 @@
 #!/bin/sh
-# Build and verify the same four archives in CI and before publication: ask compiled by Bun
+# Build and verify everything a release publishes, the same way in CI and before publication: the
+# npm package, the Homebrew formula and four archives. Each archive holds ask compiled by Bun
 # into one file for each system, with licenses and attribution; Linux bundles also hold ask.sandbox, ask.bwrap
 # and upstream sources/licenses. Helpers compile statically into native/build, where the
 # npm package picks it up too. The version comes from the tag, set in package.json for the
@@ -26,6 +27,8 @@ mkdir -p "$out"
 [ -z "$(ls -A "$out")" ] || fail 'output directory must be empty (no stale release assets)'
 out=$(cd "$out" && pwd)
 cd "$(dirname "$0")/../.."
+# Packing for npm rebuilds dist/ from nothing, which would take the archives with it.
+case $out/ in "$(pwd)"/dist/*) fail 'output directory must be outside dist/' ;; esac
 work=$(mktemp -d "${TMPDIR:-/tmp}/ask-package.XXXXXX")
 cp package.json "$work/package.json"
 trap 'cp "$work/package.json" package.json; rm -rf "$work"' EXIT
@@ -106,3 +109,8 @@ done
         shasum -a 256 --check checksums.txt
     fi
 )
+npm pack --silent --pack-destination "$out" > "$work/packed"
+[ "$(cat "$work/packed")" = "arocomputer-ask-$version.tgz" ] && [ -f "$out/arocomputer-ask-$version.tgz" ] ||
+    fail "npm packed $(cat "$work/packed"), not arocomputer-ask-$version.tgz"
+scripts/release/formula.sh "$tag" "$out/checksums.txt" > "$out/ask.rb"
+ruby -c "$out/ask.rb" >/dev/null
