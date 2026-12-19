@@ -3,11 +3,11 @@ import { mkdtempSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { describe, test } from "node:test"
-import { connect, type Model } from "../../src/providers/catalog.ts"
+import type { Model, Protocol } from "../../src/providers/catalog.ts"
 import { interrupted, run, toolset, type Checkpoint } from "../../src/agent/loop.ts"
 import { catalog } from "../../src/agent/code.ts"
-import type { Message, Protocol } from "../../src/providers/stream.ts"
-import { responses } from "../../src/providers/responses.ts"
+import { connect, type Message } from "../../src/providers/client.ts"
+import { responses } from "@arocomputer/ai"
 import { code, serve, use } from "../fake.ts"
 
 function project(): string {
@@ -501,4 +501,52 @@ describe("loop", () => {
       await fake.close()
     }
   })
+})
+
+test("duplicate IDs reject the entire streamed batch before parallel tools start", async () => {
+  let ran = false
+  const item = { type: "function_call", call_id: "same", name: "probe", arguments: "{}" }
+  const events = [
+    { type: "response.output_item.done", item },
+    { type: "response.output_item.done", item },
+    { type: "response.completed", response: { status: "completed" } },
+  ]
+  const provider = responses({
+    baseURL: "https://example.invalid/v1", key: "",
+    fetch: async () => new Response(events.map(e => "data: " + JSON.stringify(e) + "\n\n").join("")),
+  })
+  const r = await run({
+    provider, model: "m", dir: project(), prompt: "probe", maxSteps: 1,
+    extra: [{ name: "probe", description: "Probe", parameters: {}, readonly: true, run: async () => { ran = true; return "ok" } }],
+  })
+  assert.match(r.error!.message, /duplicate tool call ID/)
+  assert.equal(ran, false)
+})
+
+test("a refusal with missing usage is distinct from running out of output tokens", async () => {
+  const r = await run({
+    model: "m", dir: project(), prompt: "hello",
+    provider: { complete: async () => ({
+      message: { role: "assistant", text: "", calls: [] }, outcome: "refused", incomplete: "refusal",
+      usageKnown: false, usage: { input: 0, output: 0, cached: 0 },
+    }) },
+  })
+  assert.match(r.error!.message, /declined/)
+  assert.equal(r.usage.partial, true)
+})
+
+test("stopping from a transcript update prevents parallel read-only dispatch", async () => {
+  const controller = new AbortController()
+  let ran = false
+  const r = await run({
+    model: "m", dir: project(), prompt: "probe", signal: controller.signal,
+    onUpdate: () => controller.abort(),
+    extra: [{ name: "probe", description: "Probe", parameters: {}, readonly: true, run: async () => { ran = true; return "ok" } }],
+    provider: { complete: async () => ({
+      message: { role: "assistant", text: "", calls: [{ id: "a", name: "probe", arguments: "{}" }] },
+      usage: { input: 1, output: 2, cached: 0 },
+    }) },
+  })
+  assert.equal(r.error?.message, "stopped")
+  assert.equal(ran, false)
 })

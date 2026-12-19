@@ -10,7 +10,6 @@ import { spawn } from "node:child_process"
 import { closeSync, openSync } from "node:fs"
 import { join } from "node:path"
 import { fileURLToPath } from "node:url"
-import { connect } from "../providers/catalog.ts"
 import { changes, snapshot } from "../base/git.ts"
 import { checkConfig, readJSON, writeJSON, type Config, type Home } from "../base/home.ts"
 import { readModels, resolve } from "./models.ts"
@@ -19,7 +18,7 @@ import { harness, settings, tools } from "../harnesses/extensions.ts"
 import { open, support, type Sandbox } from "../sandbox/confine.ts"
 import { history, type Harness, type Outcome } from "../harnesses/harness.ts"
 import { run, type Checkpoint } from "../agent/loop.ts"
-import { withRetries, type Message, type Usage } from "../providers/stream.ts"
+import { connect, withRetries, type Message, type Usage } from "../providers/client.ts"
 import { latest, lock, now, save, saveTranscript, transcript, unlock, worker, type Session } from "./store.ts"
 
 /** Starts a detached worker for the session's latest turn and records it as the lock. */
@@ -96,7 +95,7 @@ export async function main(h: Home, s: Session) {
 }
 
 /** Runs the session's latest turn to its end, saving as it goes. */
-export async function execute(h: Home, s: Session, signal?: AbortSignal) {
+async function execute(h: Home, s: Session, signal?: AbortSignal) {
   const t = latest(s)
   const finish = () => {
     t.finished = now()

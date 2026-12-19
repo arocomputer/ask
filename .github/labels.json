@@ -1,0 +1,36 @@
+{
+  "areas": {
+    "agent": {
+      "description": "How a turn runs: the agent loop and its tools",
+      "paths": ["src/agent/**", "src/base/**"]
+    },
+    "providers": {
+      "description": "Model providers, sign-in and keys",
+      "paths": ["src/providers/**"]
+    },
+    "sandbox": {
+      "description": "The sandbox read-only and write tasks run in",
+      "paths": ["src/sandbox/**", "native/**", ".github/release/bubblewrap.sh"]
+    },
+    "sessions": {
+      "description": "Session records, continuing and waiting",
+      "paths": ["src/sessions/**"]
+    },
+    "harnesses": {
+      "description": "Running coding agents as tasks",
+      "paths": ["src/harnesses/**"]
+    },
+    "cli": {
+      "description": "Commands, flags and output",
+      "paths": ["src/commands/**", "src/*.ts"]
+    },
+    "bench": {
+      "description": "The benchmark suites and reports",
+      "paths": ["bench/**"]
+    }
+  },
+  "platforms": ["macOS", "Linux"],
+  "paths": {
+    "security": ["src/sandbox/**", "src/providers/chatgpt.ts", "SECURITY.md"]
+  }
+}

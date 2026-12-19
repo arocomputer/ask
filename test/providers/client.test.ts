@@ -1,7 +1,7 @@
 import assert from "node:assert/strict"
 import { describe, test } from "node:test"
-import { chat } from "../../src/providers/chat.ts"
-import { ProviderError, withRetries } from "../../src/providers/stream.ts"
+import { chat } from "@arocomputer/ai"
+import { ProviderError, withRetries } from "../../src/providers/client.ts"
 import { serve } from "../fake.ts"
 
 const req = { model: "m", instructions: "", messages: [{ role: "user" as const, text: "hi" }], tools: [] }

@@ -5,7 +5,7 @@
 import { spawn } from "node:child_process"
 import { dirname, join } from "node:path"
 import { fileURLToPath } from "node:url"
-import type { ToolSpec } from "../providers/stream.ts"
+import type { ToolSpec } from "../providers/client.ts"
 import { evaluator } from "../sandbox/confine.ts"
 import { bounded, errorLimit, frames, maxCalls, object, outputLimit, send } from "../sandbox/wire.ts"
 import type { Context } from "./context.ts"

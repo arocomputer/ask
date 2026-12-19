@@ -1,17 +1,11 @@
-# Install
+# Install Ask
 
-Worker identity checks need the system `ps` command (`procps` on minimal Linux images).
-`ask doctor` checks it; ask refuses to guess whether an unverified worker is safe to restart or stop.
+On macOS and Linux, the installer and Homebrew include the runtime. If you have
+Node.js 24 or newer, you can also use [npm](#npm). Choose one method, then
+[connect a model](#set-up).
 
-The installer and Homebrew give you one self-contained binary, and on Linux `ask.sandbox` and
-`ask.bwrap`, the helpers that confine commands and filesystem tools. Through npm, ask runs on Node
-24 or newer, and the published package carries both helpers. Git is needed for worktrees and for
-listing what a write task changed. Built-in tasks need Linux with Landlock and working unprivileged
-user namespaces, or macOS with Seatbelt. Linux releases bundle static, non-setuid bubblewrap 0.13.1.
-If host policy blocks that copy, ask tries system `bwrap` executables on PATH under the same
-namespace probe. A source checkout without built helpers needs system bubblewrap and a C compiler.
-`ask doctor` probes availability;
-ask does not change host security settings or fall back to unconfined filesystem tools.
+Coming from the Go version? [Check your settings and old sessions](migration.md)
+before upgrading.
 
 ## The installer
 
@@ -19,29 +13,41 @@ ask does not change host security settings or fall back to unconfined filesystem
 curl -fsSL https://raw.githubusercontent.com/arocomputer/ask/main/install.sh | sh
 ```
 
-It downloads the release archive for your system (macOS or Linux, Intel or ARM), checks it against
-the release's `checksums.txt`, and installs `ask` (and on Linux `ask.sandbox`) into `~/.local/bin`, saying so if that isn't on
-your `PATH`. Linux bundles also install `ask.bwrap` and `ask.sandbox.sources.tar.gz`, containing
-upstream sources, licenses and an offline rebuild script. It never edits your shell files.
-Options, after `sh -s --`:
+The installer checks the macOS or Linux release against `checksums.txt` and puts
+`ask` in `~/.local/bin`. It supports Intel and ARM. On Linux it also installs
+the sandbox helpers and `ask.sandbox.sources.tar.gz` with sources, licenses and
+an offline rebuild script. It leaves your shell files alone.
+
+To choose a release and install directory, replace the example version below
+with a published tag.
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/arocomputer/ask/main/install.sh | sh -s -- --version v1.0.0 --dir ~/bin
 ```
 
 `ASK_INSTALL_DIR` and `ASK_VERSION` do the same as `--dir` and `--version`. The script is
-[`install.sh`](../install.sh) in ask's repository. Run it again to update.
+[`install.sh`](../install.sh) in Ask’s repository. Run it again to update.
+
+## Set up
+
+1. Run `ask --version`. If your shell can’t find Ask, check that the install directory
+   is on your `PATH` and open a new terminal.
+2. Run `ask settings`. Choose **Connect a provider**, follow the prompts and pick
+   a default model. See [Settings](settings.md) for other ways to connect.
+3. Run `ask doctor`. Look for a working model, sandbox and background worker.
+   If a check fails, follow its suggestion and run the check again.
+
+Once those checks pass, [send your first request](first.md).
 
 ## Homebrew
 
-ask's repository is its own tap:
+Ask is in [Aro’s Homebrew tap](https://github.com/arocomputer/homebrew-tap).
 
 ```sh
-brew tap arocomputer/ask https://github.com/arocomputer/ask
-brew install ask
+brew install arocomputer/tap/ask
 ```
 
-Each release updates the formula, [`ask.rb`](../ask.rb), so `brew upgrade ask` brings the latest.
+Each release updates the formula, so `brew upgrade ask` brings the latest.
 
 ## npm
 
@@ -49,7 +55,7 @@ Each release updates the formula, [`ask.rb`](../ask.rb), so `brew upgrade ask` b
 npm install -g @arocomputer/ask
 ```
 
-The same package is a library: `import { handle } from "@arocomputer/ask"` takes the requests
+The same package is a library. The function in `import { handle } from "@arocomputer/ask"` takes the requests
 described in [Requests](requests.md) and returns the same responses.
 
 ## By hand
@@ -61,29 +67,31 @@ archive's build provenance can be verified with
 `gh attestation verify ask_VERSION_OS_ARCH.tar.gz -R arocomputer/ask`.
 On Linux, keep both helper executables beside `ask` and retain the source/license archive.
 
-## Set up
+## System requirements
 
-```sh
-ask settings
-```
+Git lets Ask create worktrees and report changed files. The system `ps` command
+(`procps` on minimal Linux images) lets Ask identify workers before stopping or
+restarting them. Ask refuses to guess when it can’t verify a worker.
 
-It asks for a provider, its key and the models you want; see [Settings](settings.md). Then check
-everything works:
+macOS uses Seatbelt. Linux needs Landlock and working unprivileged user namespaces.
+Linux releases include `ask.sandbox` and a static, non-setuid copy of bubblewrap
+0.13.1 as `ask.bwrap`. If host policy blocks that copy, Ask checks system copies on
+`PATH` with the same probe. A source checkout without built helpers needs system
+bubblewrap and a C compiler.
 
-```sh
-ask doctor
-```
+`ask doctor` checks availability. It leaves host security settings alone. When the
+sandbox is enabled, built-in tasks require working confinement.
 
-## Removing ask
+## Removing Ask
 
 If you installed the agent skill, run `ask remove skill` with the same `ASK_HOME` before
 removing the binary or its package. This restores native delegation settings changed by
-`ask install skill --prefer-ask` and removes ask's installed skill without deleting
-sessions or worktrees. See [the agent skill](extensions.md#the-agent-skill).
+`ask install skill --prefer-ask` and removes the installed skill without deleting
+sessions or worktrees. See [the agent skill](agents.md#the-agent-skill).
 
-## Where ask keeps things
+## Where Ask keeps things
 
-Everything is in `~/.ask` (set `ASK_HOME` to move it), and nothing is there until it is used:
+Ask creates these files as needed. Set `ASK_HOME` to change the root directory.
 
 ```text
 ~/.ask/
@@ -91,6 +99,6 @@ Everything is in `~/.ask` (set `ASK_HOME` to move it), and nothing is there unti
 ├── auth.json        pasted provider keys, mode 0600
 ├── cache/           the model catalog, safe to delete
 ├── sessions/        one folder per session (see sessions.md)
-├── skill/           receipts for native delegation settings changed by ask
+├── skill/           receipts for native delegation settings changed by Ask
 └── worktrees/       the checkouts worktree tasks work in
 ```

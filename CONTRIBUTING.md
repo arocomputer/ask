@@ -8,7 +8,7 @@ You need Node 24 or newer, Bun, git and a POSIX shell; shellcheck and actionlint
 scripts and workflows, as CI does.
 
 ```sh
-bun install                 # once: TypeScript and Node's types
+bun install                 # once: TypeScript, Node's types and the pre-commit hook
 npm run check && npm test   # before a pull request; CI runs the same, on Linux and macOS
 ```
 
@@ -23,10 +23,10 @@ call a network or a real model.
   desktop/phone fixtures.
 
 A behavior change comes with one test for it, and a user-visible change with a line in
-`CHANGELOG.md` and an update to `docs/`.
+`CHANGELOG.md`, under New, Improved or Fixed, and an update to `docs/`.
 
 To report an issue, include your operating system, what you ran, what you expected, and what
 happened, with the output of `ask --version` and `ask doctor`; redact private paths, prompts and
 other sensitive details before sharing them.
 
-By contributing you agree that your work is licensed under the MIT license of this project.
+By contributing you agree that your work is licensed under this project's Apache License 2.0 (section 5).

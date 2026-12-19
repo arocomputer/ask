@@ -1,7 +1,7 @@
 // What a subagent did, in a few words per step: local Code Mode activity, earlier direct calls
 // or harness calls from the transcript, and failed tool results.
 
-import type { Message } from "../providers/stream.ts"
+import type { Message } from "../providers/client.ts"
 import { clean } from "../base/term.ts"
 import type { Notice } from "./code.ts"
 

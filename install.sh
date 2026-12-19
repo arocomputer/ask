@@ -71,7 +71,7 @@ case $version in
   *) fail "could not tell the latest version from $releases (got \"$version\")" ;;
 esac
 
-if [ -L "$dir/ask" ] || [ -e "$dir/.ask-installed-by" ]; then
+if [ -L "$dir/ask" ]; then
   fail "$dir/ask belongs to a package manager; update it there, or choose another folder with --dir"
 fi
 
@@ -90,28 +90,19 @@ if [ -z "$expected" ] || [ "$expected" != "$actual" ]; then
   fail "checksum mismatch for $archive; refusing to install"
 fi
 
-# The Linux helper is ask.sandbox; older archives used sandybox or had no helper.
+# Linux archives also hold the sandbox: its helper, bubblewrap and their sources.
 members=ask
 tar -tzf "$work/$archive" > "$work/members"
-if [ "$os" = linux ]; then
-  if grep -qx 'ask.sandbox' "$work/members"; then members="ask ask.sandbox"
-  elif grep -qx 'sandybox' "$work/members"; then members="ask sandybox"
-  fi
-  if grep -qx 'ask.bwrap' "$work/members"; then members="$members ask.bwrap ask.sandbox.sources.tar.gz"; fi
-fi
+if [ "$os" = linux ]; then members="ask ask.sandbox ask.bwrap ask.sandbox.sources.tar.gz"; fi
 # shellcheck disable=SC2086 # members is a word list on purpose
 tar -xzf "$work/$archive" -C "$work" $members
 for m in $members; do
   if [ ! -f "$work/$m" ] || [ -L "$work/$m" ]; then
-    fail "$archive has no $m binary"
+    fail "$archive has no $m"
   fi
 done
 got=$("$work/ask" --version 2>/dev/null || true)
-# Releases before v0.4.0 print the bare tag; later ones print "ask version X.Y.Z".
-[ "$got" = "$version" ] || [ "$got" = "ask version ${version#v}" ] || fail "$archive says it is \"$got\", not $version"
-if [ "$os" = linux ] && [ "$got" != "$version" ] && [ "$members" = ask ]; then
-  fail "$archive has no sandbox helper"
-fi
+[ "$got" = "ask version ${version#v}" ] || fail "$archive says it is \"$got\", not $version"
 if grep -qx 'LICENSE' "$work/members"; then
   tar -xzf "$work/$archive" -C "$work" LICENSE
   if [ ! -f "$work/LICENSE" ] || [ -L "$work/LICENSE" ]; then

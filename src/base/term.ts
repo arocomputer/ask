@@ -8,7 +8,7 @@ type State = "running" | "retrying" | "succeeded" | "failed" | "stopped"
 type Stream = NodeJS.WriteStream
 
 /** Whether a stream gets monochrome emphasis (also honors the conventional force-color flag). */
-export function colored(s: Stream): boolean {
+function colored(s: Stream): boolean {
   if (process.env.NO_COLOR || process.env.TERM === "dumb") return false
   if (process.env.CLICOLOR_FORCE && process.env.CLICOLOR_FORCE !== "0") return true
   return !!s.isTTY && process.env.TERM !== "dumb"
@@ -16,12 +16,12 @@ export function colored(s: Stream): boolean {
 
 const codes = { bold: [1, 22], gray: [2, 22] } as const
 
-export type Style = Record<keyof typeof codes, (s: string) => string> & { on: boolean }
+export type Style = Record<keyof typeof codes, (s: string) => string>
 
 /** Bold and dim styles, or plain identity functions when emphasis is disabled. */
 export function style(s: Stream = process.stdout): Style {
   const on = colored(s)
-  const out = { on } as Style
+  const out = {} as Style
   for (const [name, [open, close]] of Object.entries(codes))
     out[name as keyof typeof codes] = on ? (t: string) => `\x1b[${open}m${t}\x1b[${close}m` : (t: string) => t
   return out
@@ -156,19 +156,13 @@ export function table(rows: [string, string][][], opts: { header?: string[]; fle
 }
 
 /**
- * A stable progress line on stderr. No timer or animation; update changes its label, stop clears it.
+ * A stable progress line on stderr. No timer or animation; stop clears it.
  */
 export function spinner(label: string) {
   const err = process.stderr
-  if (!err.isTTY || process.env.TERM === "dumb") return { update(_: string) {}, stop() {} }
-  let text = label
-  const draw = () => err.write(`\r${truncate(text + "…", (err.columns || 80) - 1)}\x1b[K`)
-  draw()
+  if (!err.isTTY || process.env.TERM === "dumb") return { stop() {} }
+  err.write(`\r${truncate(label + "…", (err.columns || 80) - 1)}\x1b[K`)
   return {
-    update(t: string) {
-      text = t
-      draw()
-    },
     stop() {
       err.write("\r\x1b[K")
     },

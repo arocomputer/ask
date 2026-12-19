@@ -1,19 +1,22 @@
-# ask docs
+# Ask documentation
 
-ask hands tasks to subagents. Agents send it JSON requests; people use a few commands to set it
-up and look at what the subagents did. `ask -h` lists commands, `ask COMMAND -h` explains one,
-and `ask -h requests` documents every request field. `ask -h environment` lists environment settings.
+Start with [What is Ask?](overview.md) for a tour of a single request. If you already
+have a project open, [install Ask](install.md) and [run your first request](first.md).
 
-Close command and flag typos get a “Did you mean…?” suggestion. A flag in the wrong place names
-the command it belongs to. Suggestions never execute anything; correct the command and run it
-again. The older `ask help` and `--help` forms remain accepted aliases.
+## Using Ask
 
-| Page | What it covers |
-| --- | --- |
-| [Install](install.md) | Getting ask, and where it keeps things |
-| [Migration](migration.md) | Upgrading from Go, retained data, legacy sessions and rollback |
-| [Settings](settings.md) | Providers and keys, your models, the default, `ask doctor` |
-| [Requests](requests.md) | How agents use ask: starting, collecting, continuing and stopping tasks |
-| [Sessions](sessions.md) | Turns, write tasks, worktrees, resuming, what the subagent is told |
-| [Models](models.md) | Model names, the catalog, the three protocols, effort |
-| [Harnesses and extensions](extensions.md) | Claude Code and Codex, `ask install`, the agent skill, writing an extension |
+- [Models and providers](models.md) explains which account runs a task and how to switch models.
+- [Sessions](sessions.md) shows how to inspect results, ask follow-ups and recover interrupted work.
+- [Permissions and worktrees](permissions.md) covers what a task can reach and how to review a patch.
+- [Claude Code and Codex](agents.md) explains how to hand work to Ask and how to run a task with either agent.
+
+## Reference
+
+- [Commands](commands.md) for people running Ask from a terminal
+- [JSON requests](requests.md) for agents and applications
+- [Settings](settings.md) for providers, credentials, defaults and the sandbox
+- [Extensions](extensions.md) for adding a tool or a coding agent
+- [Upgrading from Go](migration.md) for older sessions, worktrees and settings
+
+For the exact interface in your installed version, run `ask -h`, `ask COMMAND -h`,
+`ask -h requests` or `ask -h environment`.

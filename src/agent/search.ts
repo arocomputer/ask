@@ -76,11 +76,13 @@ export const web: Engine = async (query, signal) => {
   const engines: [string, () => Promise<Result[]>][] = [
     ["DuckDuckGo", async () => {
       const page = (await download("https://html.duckduckgo.com/html/", signal, form)).body.toString("utf8")
-      return results(page).length || !turnedAway.test(page) ? results(page) : Promise.reject(new Error("turned the search away"))
+      const found = results(page)
+      return found.length || !turnedAway.test(page) ? found : Promise.reject(new Error("turned the search away"))
     }],
     ["DuckDuckGo lite", async () => {
       const page = (await download("https://lite.duckduckgo.com/lite/", signal, form)).body.toString("utf8")
-      return lite(page).length || !turnedAway.test(page) ? lite(page) : Promise.reject(new Error("turned the search away"))
+      const found = lite(page)
+      return found.length || !turnedAway.test(page) ? found : Promise.reject(new Error("turned the search away"))
     }],
     ["Mwmbl", async () => mwmbl(JSON.parse((await download(`https://api.mwmbl.org/api/v1/search/?s=${encodeURIComponent(query)}`, signal)).body.toString("utf8")))],
     ["Wikipedia", async () => wikipedia(JSON.parse((await download(`https://en.wikipedia.org/w/api.php?action=query&list=search&format=json&srlimit=8&srsearch=${encodeURIComponent(query)}`, signal)).body.toString("utf8")))],

@@ -24,3 +24,25 @@ body:
     id: version
     attributes:
       label: Output of `ask --version` and operating system
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      description: The part this is about, if you know. It labels the issue.
+      options:
+        - agent
+        - providers
+        - sandbox
+        - sessions
+        - harnesses
+        - cli
+        - bench
+  - type: dropdown
+    id: platform
+    attributes:
+      label: Platform
+      description: Where it happens. It labels the issue.
+      multiple: true
+      options:
+        - macOS
+        - Linux

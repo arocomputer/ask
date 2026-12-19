@@ -9,7 +9,7 @@ import { mkdir, open, readdir, realpath, stat, writeFile } from "node:fs/promise
 import { dirname, isAbsolute, join, normalize, relative, sep } from "node:path"
 import { fileURLToPath } from "node:url"
 import { open as confine } from "../sandbox/confine.ts"
-import type { ToolSpec } from "../providers/stream.ts"
+import type { ToolSpec } from "../providers/client.ts"
 import { result, type Context } from "./context.ts"
 import { fetch } from "./fetch.ts"
 import { git } from "./git.ts"

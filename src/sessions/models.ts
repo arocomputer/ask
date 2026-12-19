@@ -2,10 +2,10 @@
 // ChatGPT's when signed in), a provider's credential, resolving a model name to all of it, and
 // the model a turn's tools may ask when a helper is explicitly configured.
 
-import { connect, find, harnessMarker, load, type Catalog, type Model } from "../providers/catalog.ts"
+import { find, harnessMarker, load, type Catalog, type Model } from "../providers/catalog.ts"
 import { entry } from "../providers/custom.ts"
 import { access, api, models, signedIn } from "../providers/chatgpt.ts"
-import type { Key } from "../providers/stream.ts"
+import { connect, type Key } from "../providers/client.ts"
 import type { Models } from "../agent/context.ts"
 import { token } from "../agent/context.ts"
 import { builtin, enabled, harnesses } from "../harnesses/extensions.ts"
@@ -91,7 +91,7 @@ export async function readModels(h: Home, target: { model: Model; key: Key; base
       const text = r.incomplete || r.message.calls.length
         ? "The extraction was incomplete; fetch again without a question to read the page directly."
         : r.message.text
-      return { text, usage: r.usage }
+      return { text, usage: r.usageKnown === false ? { ...r.usage, partial: true } : r.usage }
     }
   }
   return { small: one(helper), large: one(target) }

@@ -5,12 +5,12 @@
 
 import { execFileSync } from "node:child_process"
 import { randomInt } from "node:crypto"
-import { mkdirSync, readdirSync, readFileSync, rmSync, statSync } from "node:fs"
+import { mkdirSync, readdirSync, rmSync, statSync } from "node:fs"
 import { join } from "node:path"
 import { readJSON, writeJSON, type Home } from "../base/home.ts"
 import type { Failure } from "../agent/loop.ts"
 import type { Action } from "../agent/steps.ts"
-import type { Message, Usage } from "../providers/stream.ts"
+import type { Message, Usage } from "../providers/client.ts"
 
 export type State = "running" | "retrying" | "succeeded" | "failed" | "stopped"
 
@@ -261,13 +261,4 @@ export function status(s: Session): Turn {
   const fresh = latest(reload(s))
   if (fresh.state !== "running" && fresh.state !== "retrying") return fresh
   return { ...fresh, state: "failed", error: { message: "the worker stopped before the turn finished", hint: `collect resumes it where it left off, or {"continue": "${s.id}"}; its log is ${join(s.folder, "log")}` } }
-}
-
-/** The log the worker writes its own errors to. */
-export function log(s: Session): string {
-  try {
-    return readFileSync(join(s.folder, "log"), "utf8")
-  } catch {
-    return ""
-  }
 }

@@ -1,4 +1,4 @@
-name: CI
+name: ci
 
 on:
   workflow_dispatch:
@@ -14,8 +14,9 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  test:
-    name: ${{ matrix.name }}
+  # Types and the whole suite, under Node and Bun, on the newest Linux and macOS.
+  unit:
+    name: unit (${{ matrix.name }})
     # Fixtures must not inherit runner-global checkout filters (notably Git LFS).
     env:
       GIT_CONFIG_NOSYSTEM: "1"
@@ -24,14 +25,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - os: ubuntu-latest
-            name: Linux
-          - os: macos-latest
-            name: macOS
-          - os: ubuntu-22.04
-            name: Linux 22.04
-          - os: macos-15
-            name: macOS 15
+          - { name: linux, os: ubuntu-latest }
+          - { name: macos, os: macos-latest }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     steps:
@@ -42,16 +37,61 @@ jobs:
         with:
           node-version: 24
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version-file: .bun-version
       - run: bun install --frozen-lockfile
       - name: Install Linux sandbox prerequisite
         if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y bubblewrap
-      - run: npm run check
       - name: Require working confinement
         run: node --input-type=module -e 'import { support } from "./src/sandbox/confine.ts"; const s = support(); console.log(s); if (!s.ok) process.exit(1)'
+      - run: npm run check
       # The same tests under both runtimes ask supports.
       - run: node --test 'test/**/*.test.ts'
       - run: bun test ./test/
+      # Checks and builds must not leave files behind that a commit forgot.
+      - name: Require a clean checkout
+        run: |
+          changes=$(git status --porcelain)
+          if [ -n "$changes" ]; then
+            printf '%s\n' "$changes"
+            exit 1
+          fi
+
+  # Ask as people install it, on the oldest Linux and macOS it supports, where the
+  # sandbox is likeliest to break (Ubuntu 22.04's kernel and bubblewrap, macOS 15).
+  e2e:
+    name: e2e (${{ matrix.name }})
+    # Fixtures must not inherit runner-global checkout filters (notably Git LFS).
+    env:
+      GIT_CONFIG_NOSYSTEM: "1"
+      GIT_CONFIG_GLOBAL: /dev/null
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: linux, os: ubuntu-22.04 }
+          - { name: macos, os: macos-15 }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version-file: .bun-version
+      - run: bun install --frozen-lockfile
+      - name: Install Linux sandbox prerequisite
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y bubblewrap
+      - name: Require working confinement
+        run: node --input-type=module -e 'import { support } from "./src/sandbox/confine.ts"; const s = support(); console.log(s); if (!s.ok) process.exit(1)'
+      - run: node --test 'test/sandbox/*.test.ts'
+      - run: bun test ./test/sandbox/
       - name: Install and run this checkout's npm package
         run: |
           npm pack --pack-destination "$RUNNER_TEMP"
@@ -64,26 +104,12 @@ jobs:
           const output = await runCode('{"code":"return 42"}', [], { dir: process.cwd(), signal: AbortSignal.timeout(5000) }, () => {})
           assert.equal(output, "42")
           JS
-      - name: Check the shell scripts
-        if: runner.os == 'Linux'
-        run: shellcheck install.sh .github/release/*.sh .github/ci/*.sh
-      - name: Check the workflows
-        if: runner.os == 'Linux'
-        run: |
-          bash <(curl -fsSL https://raw.githubusercontent.com/rhysd/actionlint/v1.7.12/scripts/download-actionlint.bash) 1.7.12 "$RUNNER_TEMP"
-          "$RUNNER_TEMP/actionlint"
-      - name: Build and verify the release archives, and the formula they make
-        if: matrix.name == 'Linux'
-        run: |
-          pip install --quiet ziglang==0.13.0
-          .github/release/package.sh v0.0.0 "$RUNNER_TEMP/ask-release"
-          .github/release/formula.sh v0.0.0 "$RUNNER_TEMP/ask-release/checksums.txt" > "$RUNNER_TEMP/ask.rb"
-          ruby -c "$RUNNER_TEMP/ask.rb"
       # The installer people run, against the latest release.
       - run: sh install.sh --dir "$RUNNER_TEMP/ask" && "$RUNNER_TEMP/ask/ask" --version
 
+  # The sandbox on the WSL Linux filesystem.
   wsl:
-    name: WSL2
+    name: e2e (wsl)
     runs-on: windows-2025
     timeout-minutes: 30
     steps:
@@ -105,3 +131,74 @@ jobs:
         run: |
           wsl --distribution Ubuntu --user root --cd "$env:GITHUB_WORKSPACE" -- bash .github/ci/wsl.sh
           if ($LASTEXITCODE -ne 0) { throw "WSL sandbox tests failed" }
+
+  lint:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Check the shell scripts
+        run: shellcheck install.sh .github/release/*.sh .github/ci/*.sh .github/rulesets/*.sh
+      - name: Check the workflows
+        run: |
+          bash <(curl -fsSL https://raw.githubusercontent.com/rhysd/actionlint/v1.7.12/scripts/download-actionlint.bash) 1.7.12 "$RUNNER_TEMP"
+          "$RUNNER_TEMP/actionlint"
+
+  # The release archives and the Homebrew formula they make, without publishing.
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version-file: .bun-version
+      - run: bun install --frozen-lockfile
+      - name: Build and verify the release archives, and the formula they make
+        run: |
+          pip install --quiet ziglang==0.13.0
+          .github/release/package.sh v0.0.0 "$RUNNER_TEMP/ask-release"
+          .github/release/formula.sh v0.0.0 "$RUNNER_TEMP/ask-release/checksums.txt" > "$RUNNER_TEMP/ask.rb"
+          ruby -c "$RUNNER_TEMP/ask.rb"
+      # Checks and builds must not leave files behind that a commit forgot.
+      - name: Require a clean checkout
+        run: |
+          changes=$(git status --porcelain)
+          if [ -n "$changes" ]; then
+            printf '%s\n' "$changes"
+            exit 1
+          fi
+
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version-file: .bun-version
+      - name: Check dependencies for known vulnerabilities
+        run: bun audit
+
+  # The one check main's ruleset requires: it passes only when every job above did.
+  gate:
+    name: ci
+    if: always()
+    needs: [unit, e2e, wsl, lint, build, audit]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - name: Require every job
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+        run: jq -e 'all(.[]; .result == "success")' <<< "$NEEDS"
