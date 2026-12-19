@@ -19,68 +19,50 @@ Code Mode, faster reads and a tighter sandbox
 
 ### New
 
-- Add Code Mode, off by default. With `"codemode": true` in `config.json`, Ask's own loop
-  gives the model one tool, `execute`, and the model writes JavaScript over the tools instead of
-  calling them one at a time: it can combine reads, edits, commands and extension tools in a
-  confined evaluator and send back only what matters. Tool permissions apply as before.
-  `ask show` lists what each script did and marks an interrupted action as uncertain; Ask never
-  replays a script on restart. In our tests it took fewer turns and tokens than direct
-  tools on every model tried, and one model reviewed diffs less thoroughly in it.
-- Add a per-task `tools` allowlist for Ask's own loop.
+- Code Mode, off by default. Set `"codemode": true` in `config.json` and the model writes one
+  script over Ask's tools instead of calling them one at a time. In our tests it took fewer turns
+  and tokens on every model tried, though one model reviewed diffs less thoroughly.
+- A per-task `tools` list, to choose which tools Ask's own loop may use.
 
 ### Improved
 
-- Ask no longer reads sessions or settings from the Go version. `ask legacy` is gone, and `max_cost`, `worktree`,
-  `worktrees` and `branches` in `config.json` are ignored instead of stopping tasks. Old files in `~/.ask/agent` are left alone.
-- `read`, `list` and `grep` share one confined process per turn, so after the first each takes under a millisecond
-  instead of about 85. Edits no longer search `node_modules` first, which more than halves their time in a large project.
-- Code Mode is forgiving of how models write JavaScript. Every tool result reads as text and
-  also carries fields like `matches`, `content`, `stdout` and `exitCode`; a `list` result is
-  the array of its paths; `console.log`, `print` and `text` output is returned; a script that
-  ends in an expression returns its value, and one that returns nothing shows what its calls
-  returned; a field returned whole, like `r.content`, shows the result with its line numbers;
-  returned text comes back as labeled blocks instead of escaped JSON; and errors name the line,
-  the tool's signature or the available tools, and the calls that had already completed. Large
-  tool catalogs are paged through `discover`, and likely diff reviews get a short recipe.
-- Better tools, with or without Code Mode. `grep` takes `(?i)`, searches for the text of a
-  pattern that is not a regular expression instead of failing, takes a `limit`, and when it
-  finds nothing says how many files it searched and what a narrower search left out. `list`
-  gives paths from the working directory, so each can go straight to `read`. A call with an unknown or mistyped argument fails with the tool's signature
-  instead of being half-understood, and digits sent as a string count as a number. Arguments a
-  model cut off or left markup on are repaired before they run and before they are replayed to
-  the provider, and a call with an empty or malformed tool name is replayed under a name the
-  provider accepts. A model that repeats a read-only call and gets the same result is told
-  so instead of shown it again, and six in a row end the turn rather than run to the step
-  limit. The `git` tool also runs `grep`, `ls-files`, `ls-tree`, `rev-parse`, `rev-list`,
-  `merge-base` and `cat-file`, and `branch` and `tag` to list; it still runs nothing that
-  changes the repository or starts a program.
-- The subagent briefing says a whole-directory search that finds nothing is the answer, so
-  subagents asked about something that isn't there stop looking sooner, and it puts the
-  caller's requested format ahead of its own answer layout, so an answer asked for as JSON only
-  comes back without the evidence section.
-- Tools in extensions no longer get `models.large`, which nothing used. `models.small` is unchanged.
-- Shorten the Ask skill and install it in OpenCode as well as Claude Code and Codex.
-  `ask install skill --prefer-ask` disables native delegation in their user settings;
-  `ask remove skill` undoes Ask's changes without enabling a previously disabled tool.
-- Ask uses Aro AI for streamed requests and ChatGPT sign-in. Existing settings and accounts stay in Ask.
-- Ask is licensed under the Apache License 2.0, as Ai and Diffuse are. Releases up to v0.1.0 stay under MIT.
+- `read`, `list` and `grep` take under a millisecond after the first call in a turn, down from about 85.
+- Edits take less than half the time in a large project.
+- `grep` takes `(?i)` and a `limit`, and says what it searched when it finds nothing. `list` gives
+  paths that go straight to `read`.
+- The `git` tool also runs `grep`, `ls-files`, `ls-tree`, `rev-parse`, `rev-list`, `merge-base`
+  and `cat-file`, and lists branches and tags. It still can't change anything.
+- A mistyped tool call fails with the right signature, and one the model cut off is repaired
+  when possible.
+- A model stuck repeating the same call is told so, then stopped after six in a row.
+- Subagents stop sooner when what they're looking for isn't there, and follow the answer format
+  you ask for, such as JSON only.
+- `ask install skill` supports OpenCode as well as Claude Code and Codex. Add `--prefer-ask` to
+  turn off their built-in subagents; `ask remove skill` undoes Ask's changes.
+- Ask no longer reads anything from the Go version. `ask legacy` is gone, and `max_cost`,
+  `worktree`, `worktrees` and `branches` in `config.json` are ignored. Your old files in
+  `~/.ask/agent` stay where they are.
+- Extension tools no longer get `models.large`, which nothing used.
+- Streaming and ChatGPT sign-in now run on Aro AI. Your settings and accounts stay in Ask.
+- Ask is now under the Apache License 2.0. Releases up to v0.1.0 stay under MIT.
 
 ### Fixed
 
-- On Linux, confined commands can no longer read other programs' shared memory or your login session's kernel keyring.
-- Ask stops before running tools on broken streams or duplicate call IDs. It reports refusals and pauses separately and flags incomplete token counts in `ask show`.
-- Stopping a Claude Code or Codex task now ends it even when it ignores the request to stop.
-- `read` and `grep` open installed packages whose files are hard links, as Bun, pnpm and uv make them.
+- On Linux, confined commands can't read other programs' shared memory or your keyring.
+- Stopping a Claude Code or Codex task ends it even when it ignores the request.
+- A follow-up sent the moment a task finishes no longer fails with "still running".
 - Write tasks work in a repository cloned from a local folder.
-- A Codex task keeps its answer after an error Codex recovered from, and an error that only mentions a login no longer says you're signed out.
-- When summarizing a long conversation early fails, Ask no longer pays to retry it on every step.
-- Resuming a stopped or failed task yourself no longer warns that your environment stops subagents.
-- A turn that ended before saving anything keeps its prompt, so later turns show the right steps.
+- `read` and `grep` open packages installed by Bun, pnpm and uv.
+- The `git` tool's `diff` and `blame` no longer show environment files or files outside the task's folder.
+- Ask stops before running tools from a broken stream, and reports refusals and incomplete token
+  counts clearly.
+- A Codex task keeps its answer after an error it recovered from, and no longer wrongly says
+  you're signed out.
+- A failed summary of a long conversation isn't retried, and paid for, on every step.
+- Continuing a stopped or failed task no longer gives a false warning, and later turns show the right steps.
 - A task timeout too long for a timer is refused instead of ending the task at once.
 - `fetch` reads pages with malformed character codes.
-- The `git` tool's `diff` and `blame` no longer print environment files or files outside the task's folder.
-- `ask settings` links to Fireworks AI's API key page at its new address.
-- A follow-up sent the moment a task finishes no longer fails with "still running".
+- `ask settings` links to the right Fireworks AI key page.
 
 ## v0.1.0 · 2026-12-17
 

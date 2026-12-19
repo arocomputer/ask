@@ -74,7 +74,8 @@ build and publication jobs. Both run as `thearobot`, Aro's machine account,
 with `BOT_TOKEN` from the `Automations` environment, which only main can use; a tag pushed with
 the workflow's own token would not start the release. Everything that publishes runs in one job
 in the `Release` environment, which only `v*` tags can use and which waits for the owner's
-approval. `Release` holds its own copy of `BOT_TOKEN`, for the Homebrew tap.
+approval. A comment on the release's pull request links that approval once everything is built,
+then says where to get the release or what failed. `Release` holds its own copy of `BOT_TOKEN`, for the Homebrew tap.
 
 1. **verify**: the stable tag is on main, its exact commit passed main push CI, and
    `CHANGELOG.md` has exactly one nonempty section for it; `./x check`.
