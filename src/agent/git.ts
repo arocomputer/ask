@@ -5,7 +5,8 @@
 // writes a file (--output) or reads outside the repository (--no-index).
 
 import { execFile } from "node:child_process"
-import type { Tool } from "./tools.ts"
+import { relative, resolve, sep } from "node:path"
+import { secret, type Tool } from "./tools.ts"
 
 const commands = ["status", "diff", "log", "show", "blame"]
 const refused = /^(--output|--no-index|--ext-diff|--textconv|--exec|--git-dir|--work-tree|--upload-pack|--receive-pack|-c$|-C$|--open-files-in-pager|-O)/
@@ -21,6 +22,17 @@ const off: Record<string, string[]> = {
   show: ["--no-ext-diff", "--no-textconv", "--no-show-signature"],
   blame: ["--no-textconv"],
   status: [],
+}
+
+/**
+ * Why `git diff` may not take a path. Given one outside the repository, or run outside one, it
+ * compares plain files as with --no-index, which would print what `read` refuses.
+ */
+function unreadable(dir: string, path: string): string | undefined {
+  if (path.startsWith("-")) return
+  const from = relative(dir, resolve(dir, path))
+  if (from === ".." || from.startsWith(`..${sep}`)) return `${path} is outside the working directory`
+  if (secret(path)) return `${path} is an environment file, which holds secrets`
 }
 
 export const git: Tool = {
@@ -40,6 +52,8 @@ export const git: Tool = {
     if (!commands.includes(command)) return Promise.reject(new Error(`git takes one of ${commands.join(", ")}`))
     const bad = rest.find((a) => refused.test(a))
     if (bad) return Promise.reject(new Error(`${bad} isn't allowed here`))
+    const closed = command === "diff" && rest.map((a) => unreadable(dir, a)).find(Boolean)
+    if (closed) return Promise.reject(new Error(closed))
     return new Promise((done) =>
       execFile(
         "git",

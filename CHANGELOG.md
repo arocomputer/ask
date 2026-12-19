@@ -34,6 +34,7 @@ Shared model clients
 - A turn that ended before saving anything keeps its prompt, so later turns show the right steps.
 - A task timeout too long for a timer is refused instead of ending the task at once.
 - `fetch` reads pages with malformed character codes.
+- The `git` tool's `diff` no longer prints environment files or files outside the task's folder.
 - `ask settings` links to Fireworks AI's API key page at its new address.
 - A follow-up sent the moment a task finishes no longer fails with "still running".
 
