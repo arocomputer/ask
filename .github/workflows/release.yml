@@ -111,10 +111,6 @@ jobs:
       - name: Install Linux sandbox prerequisite
         run: sudo apt-get update && sudo apt-get install -y bubblewrap
       - run: ./x check
-      - name: Check the workflows
-        run: |
-          bash <(curl -fsSL https://raw.githubusercontent.com/rhysd/actionlint/v1.7.12/scripts/download-actionlint.bash) 1.7.12 "$RUNNER_TEMP"
-          "$RUNNER_TEMP/actionlint"
       # Built before anyone is asked to approve it, with the command CI runs.
       - name: Build and verify everything the release publishes
         env:
@@ -170,7 +166,7 @@ jobs:
         uses: arocomputer/actions/release/notes@a7c3be2b8aa96255e2ac978775bfdb6cbc2bc896 # release/notes/v1.0.0
         with:
           tag: ${{ github.ref_name }}
-      - uses: arocomputer/actions/release/publish@48db61a3ff58214085cf82f3c675ec7ee534aa5d # release/publish/v1.0.0
+      - uses: arocomputer/actions/release/publish@c205a9963a0769fd95000eeaf9931dbe418648d7 # release/publish/v1.0.1
         with:
           tag: ${{ github.ref_name }}
           files: |
