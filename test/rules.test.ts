@@ -15,12 +15,12 @@ const files = sources(join(root, "src")).map((f) => ({
 }))
 
 describe("rules", () => {
-  test("Aro AI is the only runtime dependency", () => {
+  test("Ai is the only runtime dependency", () => {
     const pkg = JSON.parse(readFileSync(join(root, "package.json"), "utf8"))
     assert.deepEqual(Object.keys(pkg.dependencies ?? {}), ["@arocomputer/ai"])
   })
 
-  test("only provider modules may import Aro AI", () => {
+  test("only provider modules may import Ai", () => {
     const outside = files.flatMap(({ name, text }) =>
       [...text.matchAll(/^\s*(?:import|export)\s[^'"]*?from\s+["']([^"']+)["']/gm)]
         .map((m) => m[1])
