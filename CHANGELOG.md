@@ -43,7 +43,7 @@ Code Mode, faster reads and a tighter sandbox
   `worktree`, `worktrees` and `branches` in `config.json` are ignored. Your old files in
   `~/.ask/agent` stay where they are.
 - Extension tools no longer get `models.large`, which nothing used.
-- Streaming and ChatGPT sign-in now run on Aro AI. Your settings and accounts stay in Ask.
+- Streaming and ChatGPT sign-in now run on [Ai](https://aro.computer/ai), Aro's model client. Your settings and accounts stay in Ask.
 - Ask is now under the Apache License 2.0. Releases up to v0.1.0 stay under MIT.
 
 ### Fixed
