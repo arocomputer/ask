@@ -54,8 +54,8 @@ Add each change to `CHANGELOG.md` under `## Unreleased`, in the `### New`, `### 
 paragraph about the release. Use the format in the comment at the top of the file.
 
 The release section becomes the GitHub release notes. The page at aro.computer/ask/changelog
-shows every section, including Unreleased, with each list in its own colour. Other formats
-can display incorrectly.
+shows every released section. Unreleased changes stay in this repository until they ship.
+The site rejects other formats, which stops the sync.
 
 ### Cutting one
 
