@@ -193,7 +193,7 @@ jobs:
           token: ${{ github.token }}
       # npm trusts this workflow in the Release environment (Trusted publishing in the
       # package's settings on npmjs.com), so no npm token is stored.
-      - uses: arocomputer/actions/release/npm@3dac4b79e031cbedbf4babfc811bafa9076a8565 # release/npm/v1.0.0
+      - uses: arocomputer/actions/release/npm@cedec2686f0a07f63d63cbac1f057492f971ee88 # release/npm/v1.1.1
         with:
           tag: ${{ github.ref_name }}
           tarball: ${{ steps.package.outputs.tarball }}
