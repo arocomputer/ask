@@ -98,11 +98,8 @@ run in confined child processes by default. These restrictions apply to commands
 
 ## Platform requirements
 
-On Linux, Ask needs bubblewrap, Landlock and working unprivileged user namespaces.
-Linux releases bundle bubblewrap. The `ask.sandbox` helper applies Landlock and
-seccomp inside the mounts. Before Linux 7.1, commands can't use Unix sockets,
-so use one worker for Python process pools. macOS uses Seatbelt.
-
-Run `ask doctor` to check availability. With confinement enabled, built-in tasks
+[Install Ask](install.md#system-requirements) lists what the sandbox needs on each
+system, and `ask doctor` checks it. Before Linux 7.1, commands can't use Unix sockets,
+so use one worker for Python process pools. With confinement enabled, built-in tasks
 refuse to run if the required sandbox is unavailable. Code Mode scripts always need it,
 even with confinement disabled.
