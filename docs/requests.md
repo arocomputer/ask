@@ -34,16 +34,16 @@ all tasks when one finishes or the wait expires. `wait` belongs to the request.
 | `effort` | Reasoning effort such as `low`, `medium` or `high` |
 | `schema` | A JSON Schema for the answer |
 | `timeout` | Positive number of seconds per turn, at most 2000000. Defaults to the configured timeout or 900 seconds. |
-| `tools` | Optional list of tool names allowed in this task. `[]` allows none; omitted uses all otherwise permitted tools. Built-in Ask models only. |
+| `tools` | For built-in Ask models, list the tools this task may use. `[]` allows none. Omit the list to allow all otherwise permitted tools. |
 
 For example, `{"prompt":"Fix the typo","write":true,"tools":["read","edit"]}` allows reading and
-editing, not shell or web tools. This list can only narrow access: tools turned off in settings
-stay off, and a read-only task still cannot edit. Unknown or unavailable names do not grant anything.
-The list limits which tools can be called, not what an allowed tool can do. For example, an
-allowed shell command can still read files under the shell sandbox's policy.
+editing. It excludes shell and web tools. The list can only restrict access. Tools you turn
+off in settings stay off, and read-only tasks still can't edit. Unknown or unavailable names
+grant no access. The list restricts which tools the model can call. It doesn't change what
+each tool can do. For example, a shell command can still read files the shell sandbox allows.
 
-Ask validates the whole batch before launching it. A validation error starts
-nothing. If a launch fails partway through, the response includes `error` and
+Ask validates the whole batch before launching any tasks. If validation fails,
+no tasks start. If a launch fails partway through, the response includes `error` and
 `tasks`. Collect the returned IDs before deciding what to retry.
 
 ## collect
@@ -52,9 +52,9 @@ nothing. If a launch fails partway through, the response includes `error` and
 {"collect": ["k3f9a2", "p0q8zz"], "wait": 100}
 ```
 
-Blocks until at least one of the sessions has finished, or `wait` passes (default 600), then
-reports them all. Finished sessions stay finished, so collect the rest again. It also restarts
-interrupted workers (see [Sessions](sessions.md#resuming)).
+Ask waits until at least one session finishes or `wait` expires, then reports all sessions.
+The default wait is 600 seconds. Collect only the unfinished sessions next time.
+Ask also restarts [interrupted workers](sessions.md#resuming).
 
 ## continue
 
@@ -68,7 +68,7 @@ turn accepts task fields except `dir` and `worktree`. Include `"write": true` ag
 if the new turn needs to edit.
 
 If the last turn had a `tools` allowlist, a follow-up inherits it unless it supplies a replacement.
-A session with an allowlist cannot switch to an external harness; start a separate task instead.
+A session with an allowlist can't switch to an external harness. Start a separate task instead.
 Narrowing a follow-up's allowlist doesn't erase tool results already in the conversation.
 
 Omit the prompt to resume a stopped or failed turn with its original settings.
@@ -80,7 +80,7 @@ Only `wait` can accompany `continue` in that case. Collect a running session fir
 {"stop": ["k3f9a2"]}
 ```
 
-Stops sessions. A stopped session can be continued or resumed.
+You can continue or resume a session after you stop it.
 
 ## show
 
@@ -88,10 +88,10 @@ Stops sessions. A stopped session can be continued or resumed.
 {"show": "k3f9a2"}
 ```
 
-Inspect the latest turn. Its `steps` list shows every tool call it made, like `read src/auth.ts:40` or
-`shell npm test`, and any that failed. In Code Mode the steps are what each script did; one
-recorded as started but never finished is marked `outcome unknown`, so check what happened
-before retrying it.
+Inspect the latest turn. Its `steps` list shows every tool call, such as `read src/auth.ts:40` or
+`shell npm test`, and indicates which calls failed. In Code Mode, the steps show what each
+script did. If Ask recorded the start of an action but no result, it marks the action
+`outcome unknown`. Check what happened before retrying it.
 
 ## sessions
 
@@ -99,14 +99,14 @@ before retrying it.
 {"sessions": {}}
 ```
 
-Returns up to 50 sessions, newest first. Each `task` is the first line of the initial
+Ask returns up to 50 sessions, newest first. Each `task` is the first line of the initial
 prompt. Ask scopes the list to [your conversation](sessions.md#whose-sessions)
 when possible, otherwise to the repository or folder. Use `{"sessions": {"all": true}}`
 to include all locations.
 
 ## Responses
 
-A successful request returns a `tasks` array. Check each task’s own state before using its answer.
+A successful request returns a `tasks` array. Check each task's own state before using its answer.
 
 ```json
 {"tasks": [{"id": "k3f9a2", "state": "succeeded", "answer": "..."}]}
@@ -128,10 +128,10 @@ A successful request returns a `tasks` array. Check each task’s own state befo
 | `steps` | Every step of the latest turn with `show`. |
 | `task` | The first line of the initial prompt with `sessions`. |
 
-A response may also carry a `hint`, when the caller should wait differently (see
-[Sessions](sessions.md#resuming)).
+A response may include a `hint` about [how long to wait](sessions.md#resuming).
 
-When Ask can’t carry out a request, the CLI exits with status 2. Check `error.hint` before trying again.
+When Ask can't carry out a request, the CLI exits with status 2. Check `error.hint`
+before trying again.
 
 ```json
 {"error": {"message": "start[0] has unknown key modle", "hint": "it takes prompt, model, write, worktree, dir, effort, schema, timeout"}}
@@ -139,7 +139,7 @@ When Ask can’t carry out a request, the CLI exits with status 2. Check `error.
 
 ## Waiting well
 
-Choose a `wait` shorter than your shell tool’s time limit. If the shell allows
+Choose a `wait` shorter than your shell tool's time limit. If the shell allows
 120 seconds, try 100. Include it in `start` to get the first answer in the
 same call. Send `collect` with the remaining IDs until each task has finished.
 

@@ -1,18 +1,17 @@
 # The sandbox
 
-What ask's sandbox protects, how, and where it stops. [Permissions](permissions.md) is the guide
-for people using ask.
+See [Permissions](permissions.md) to choose what a task can access.
 
 ## Threat model
 
 The parent process holds credentials and talks to providers. A task's commands and file tools run
-in child processes without those credentials, under an operating-system policy. The boundary is
-what the policy lets them read and write: the task's folder, private scratch space, and the system
-and toolchain folders commands need.
+in child processes without those credentials, under an operating-system policy. The policy
+limits access to the task's folder, private scratch space and the system and toolchain folders
+commands need.
 
 Fetch and search run in the parent and refuse addresses that aren't public. Extensions, harness
-configuration and your other processes are trusted: another program running as you can change
-ask's binaries or settings before a launch. Claude Code and Codex use their own sandboxes.
+configuration and your other processes are trusted. Another program running as you can change
+Ask's binaries or settings before a launch. Claude Code and Codex use their own sandboxes.
 
 This isn't a virtual machine and doesn't protect against kernel exploits. Secrets inside the task's
 folder stay readable to its commands.
@@ -20,10 +19,10 @@ folder stay readable to its commands.
 ## What is confined
 
 - **Reads.** `read`, `list` and `grep` share one process for a turn, because starting it takes about
-  80 ms and the sandbox only about 3. It takes one call at a time and ends with the turn, or when a
-  read is cancelled or times out. `git`, which can run a repository's filters, and a read made
-  while that process is busy get their own.
-- **Writes and commands.** Each gets its own process. Read-only tools get no write access to the
+  80 ms and the sandbox only about 3. The process handles one call at a time. It exits when
+  the turn ends or a read is cancelled or times out. A read that starts while the process is
+  busy gets its own process. So does `git`, which can run a repository's filters.
+- **Writes and commands.** Each runs in its own process. Read-only tools can't write to the
   task's folder.
 - **Code Mode.** Scripts run in a QuickJS child with no files, network, timers or host objects,
   even with `"sandbox": false`. Only the parent runs tools, over a bounded message pipe. A script
@@ -38,17 +37,17 @@ each one. Credentials are still kept out of the environment and output limits st
 
 ## Linux
 
-Bubblewrap builds the view: a read-only root, the writable folders, read-only mounts over existing
-Git metadata, private process, IPC and network namespaces, and a private `/dev`. Inside it,
-`ask.sandbox` (`native/sandbox.c`) applies Landlock read and write rules and a seccomp filter. Both
-are needed: Landlock can't make `.git` read-only inside a writable folder, and bubblewrap isn't a
-policy by itself. Before Landlock ABI 9, Unix sockets are refused.
+Bubblewrap mounts a read-only root and writable folders. It mounts existing Git metadata
+read-only. It provides private process, IPC and network namespaces and a private `/dev`.
+Inside those namespaces, `ask.sandbox` (`native/sandbox.c`) applies Landlock read and write rules
+and a seccomp filter. Landlock can't make `.git` read-only inside a writable folder. Bubblewrap
+alone doesn't enforce the full policy. Before Landlock ABI 9, the sandbox blocks Unix sockets.
 
-Releases carry both programs, built statically by `scripts/release/bubblewrap.sh` from pinned
-sources, without setuid. ask tries its own copies before the system's `bwrap`, tests the namespaces
-a command will need, and uses the one that worked. Nothing can supply a kernel without Landlock or
-user namespaces; confined tools then refuse to run. `ask.sandbox.sources.tar.gz` holds the sources,
-licenses and `build.sh` to rebuild them: `sh build.sh OUTPUT .`.
+Releases include static builds of both programs from pinned sources, without setuid.
+`scripts/release/bubblewrap.sh` builds bubblewrap. Ask tries its own copies before the system's
+`bwrap`. It tests the namespaces a command needs and uses the copy that passed. Confined tools
+refuse to run if the kernel lacks Landlock or user namespaces. `ask.sandbox.sources.tar.gz`
+contains the sources, licenses and `build.sh`. To rebuild, run `sh build.sh OUTPUT .`.
 
 ## macOS
 
@@ -63,9 +62,9 @@ repository, linked worktrees, nested repositories (except inside `node_modules`)
 files they include. Symlinked `.git` entries, hard-linked metadata and writable include paths that
 are missing or symlinked are refused. Git's objects may be hard links, as a local clone makes them.
 
-Protection happens while a command runs; ask never restores a snapshot afterwards, which could undo
-your own edits. Its own Git calls turn off hooks and fsmonitor, hash raw files, and refuse to
-create a worktree where a checkout filter or conditional include would run.
+Ask protects Git metadata while a command runs. It never restores a snapshot afterwards because
+that could undo your edits. Ask's own Git calls turn off hooks and fsmonitor, hash raw files and
+refuse to create a worktree where a checkout filter or conditional include would run.
 
 ## Known limits
 
@@ -80,13 +79,13 @@ create a worktree where a checkout filter or conditional include would run.
 Compared at commit `8aedba0` (2026-12-19). Codex also uses bubblewrap and seccomp on Linux and
 Seatbelt on macOS, and confines its own file tools.
 
-- **Taken from it:** the shared reader, a private IPC namespace, refusing `request_key`, and denying
-  the macOS calls that change a file through a read-only descriptor. ask also refuses `keyctl` and
-  `add_key`.
-- **Stricter here:** Codex lets commands read the whole disk and write `/tmp` by default. ask hides
-  the home folder, gives each task its own temporary folder and protects nested repositories.
-- **Stricter there:** Codex makes a project's `.agents`, `.codex` and `.aws` read-only. ask leaves
-  them writable, since tasks are asked to edit them and the changes show in the diff.
+- Ask adopted Codex's shared reader, private IPC namespace and restrictions on `request_key`.
+  Both deny macOS calls that change a file through a read-only descriptor. Ask also refuses
+  `keyctl` and `add_key`.
+- Codex lets commands read the whole disk and write `/tmp` by default. Ask hides the home
+  folder, gives each task its own temporary folder and protects nested repositories.
+- Codex makes a project's `.agents`, `.codex` and `.aws` read-only. Ask leaves them writable
+  because tasks may need to edit them and the changes show in the diff.
 
 ## References
 

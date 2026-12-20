@@ -1,41 +1,41 @@
 # Terminal design
 
-Ask is the product name; `ask` remains the executable, path and compact command label.
-The human CLI uses the terminal's foreground/background with bold emphasis and dim supporting
-text. It never sets a background or a chromatic foreground. NO_COLOR removes emphasis; TERM=dumb
-also disables interactive prompts. Machine JSON and piped TSV are independent of presentation.
+Ask is the product name. Use `ask` for the executable, path and compact command label.
+The CLI keeps the terminal's foreground and background colors. It uses bold for emphasis
+and dims supporting text. NO_COLOR removes emphasis. TERM=dumb also disables interactive
+prompts. Styling doesn't affect JSON or piped TSV.
 
 ## Layout
 
-- Labels name actions; hints describe useful state, such as credential source or the current
-  default. Avoid internal jargon in setup screens and duplicate completion messages. Enabling
-  an integration is distinct from installing its application; removing a saved key does not
-  remove credentials supplied through the environment.
-- Compact sentence-case headings; general help opens with bold `Ask` and the muted tagline
-  `Background tasks, handled.` on the same line. No repeated help boilerplate or decorative boxes.
-- A screen heading supplies its context once: the settings hub omits a second title and
-  navigation receipts, while action prompts retain their specific questions.
-- Single-choice lists use a narrow `❙` focus bar; its exact dimensions depend on the terminal font.
-  Multiselect lists use only `[x]` / `[ ]` checkboxes, without a bar. The focused label is bold,
-  including its checkbox in multiselect lists. Checkboxes represent membership, independently of focus.
-  Hints appear below the list. Model providers appear as dim inline details beside each label,
-  without repeating the model identifier. Long single-choice lists keep a position counter at
-  the bottom. Model multiselect puts the selected count (`0 of 30`) before its compact keybinds
-  on the bottom line; that count covers the full list even while filtering. Search uses `>` rather
-  than a “Filter” label. It has no repeated provider title or selection receipt.
-- Esc clears a filter or goes back. Enter confirms; completed actions save independently.
-- Only lists with more than seven options accept filtering; short menus ignore typed text.
-  This uses the original list size so narrowing search results does not disable search.
-- Prompts omit keyboard-instruction footers except for model multiselect, where the controls
-  help explain checkbox selection. Supporting text otherwise describes focused items and input state.
-- Text fields show a tail preview and count; an API key of twelve or more characters shows its
-  first four, then a fixed mask that does not disclose key length, and a shorter secret shows
-  nothing of itself. Callback values are
-  not retained in completed-prompt receipts. Login URLs remain intact for copying.
-- Tables use columns when there is room and labeled records on phones. Prose wraps instead of
-  truncating. Session outcomes precede activity. Progress is a stable label, not an animation.
-- The active prompt owns its own screen region. A resize starts a fresh block rather than
-  guessing which older lines were reflowed and erasing history.
+- Labels name actions. Hints describe the current state, such as the credential source or
+  default. Avoid internal jargon in setup screens and duplicate completion messages. Distinguish
+  enabling an integration from installing its application. Removing a saved key leaves
+  credentials supplied through the environment in place.
+- Use short, sentence-case headings. General help opens with bold `Ask` and the dim tagline
+  `Background tasks, handled.` on the same line. Omit repeated help text and decorative boxes.
+- Give each screen one heading. The settings menu omits a second title and confirmations for
+  navigation. Action prompts keep their specific questions.
+- Single-choice lists use a narrow `❙` focus bar. Its dimensions depend on the terminal font.
+  Multiselect lists use only `[x]` and `[ ]` checkboxes, without a bar. The focused label is bold,
+  including its checkbox in multiselect lists. Checkboxes show selection independently of focus.
+  Hints appear below the list. Each model label shows its provider in dim text without repeating
+  the model identifier.
+- Long single-choice lists show the current position at the bottom. In model multiselect, the
+  bottom line shows the selected count (`0 of 30`) before the keyboard shortcuts. The count
+  covers the full list even while filtering. Search uses `>` in place of a "Filter" label.
+  It omits the repeated provider title and selection confirmation.
+- Esc clears a filter or goes back. Enter confirms. Ask saves each completed action separately.
+- Only lists with more than seven options accept filtering. Short menus ignore typed text.
+  The original list size determines whether you can filter, even as the results narrow.
+- Only model multiselect shows keyboard instructions in the footer to explain checkbox selection.
+  Other prompts describe the focused item and input state.
+- Text fields show the end of the input and a count. For API keys of twelve characters or more,
+  Ask shows the first four characters and a fixed mask that hides the key length. Shorter keys
+  stay hidden. Completed prompts omit callback values. Login URLs remain intact for copying.
+- Tables use columns when there is room and labeled records on phones. Prose wraps without
+  truncation. Session outcomes precede activity. Progress labels stay still.
+- The active prompt has its own screen region. On resize, Ask starts a fresh block to avoid
+  erasing history when the terminal reflows earlier lines.
 
 ## Offline visual fixtures
 
@@ -45,13 +45,14 @@ node test/fixtures/terminal.ts 40
 node test/fixtures/terminal.ts 32 plain
 ```
 
-These call the actual command/prompt renderers using a disposable home and synthetic records.
-They cover help, models, tools, sessions/results, command errors, picker focus,
-multiselect, empty filtering, callback/secret entry and doctor success/failure. No account or model
-is contacted. Review in both light and dark terminal themes. `test/base/term.test.ts` protects
-narrow layouts, monochrome emphasis, focus versus selection, secret masking and piped output;
-it does not pin wording, so copy can change without touching it.
+These commands run the command and prompt renderers with a disposable home and synthetic
+records. They cover help, models, tools, sessions and results, command errors, picker focus,
+multiselect, filters with no matches, callback and secret entry, and doctor success and failure.
+They don't contact any account or model. Review the output in light and dark terminal themes.
 
-For interaction checks, use a disposable ASK_HOME and a real 32-column PTY: navigate, filter,
-paste, cancel a field, save a setting and return to the hub. Verify the cursor and terminal input
-mode are restored on exit. Static fixtures do not replace these input checks.
+`test/base/term.test.ts` checks narrow layouts, monochrome emphasis, focus versus selection,
+secret masking and piped output. You can change the wording without changing the test.
+
+For interaction checks, use a disposable ASK_HOME and a real 32-column PTY. Navigate, filter,
+paste, cancel a field, save a setting and return to the hub. Verify that the cursor and terminal
+input mode are restored on exit. Static fixtures can't check these interactions.

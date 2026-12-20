@@ -56,8 +56,8 @@ native delegation before using [`--prefer-ask`](agents.md#the-agent-skill).
 For a third-party extension it deletes the installed copy. For `skill` it also restores
 the caller settings Ask changed where it can do so safely.
 
-**ask tools** lists available tools, their source and whether they’re enabled.
-`ask tools off NAME` and `ask tools on NAME` change that choice for Ask’s own agent loop.
+**ask tools** lists available tools, their source and whether they're enabled.
+`ask tools off NAME` and `ask tools on NAME` change that choice for Ask's own agent loop.
 
 ## Help and version
 

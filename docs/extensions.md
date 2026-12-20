@@ -1,7 +1,7 @@
 # Extensions
 
 An extension can give Ask another tool, replace a built-in tool or run tasks with a
-different coding agent. Extensions run with your account’s permissions. Review their
+different coding agent. Extensions run with your account's permissions. Review their
 code before installing them, including anything that runs when the module loads.
 
 ## The agent skill
@@ -12,7 +12,7 @@ To hand tasks to Ask from Claude Code, Codex or OpenCode,
 ## What a harness can reach
 
 The shipped agents have [different permissions](agents.md#what-a-harness-can-reach).
-A third-party harness is responsible for enforcing its own boundaries.
+A third-party harness must enforce its own permissions.
 
 ## Changing how a harness runs
 
@@ -21,10 +21,10 @@ for an installed harness in `config.json`. Treat overrides as executable code.
 
 ## Turning tools off, and replacing them
 
-Ask’s built-in loop gives a subagent `read`, `list`, `grep`, `git`, `fetch` and `search`, plus
-`write`, `edit` and `shell` in a write task. `ask tools` lists them, where each comes from, and whether
-it is on. In [Code Mode](sessions.md#code-mode) the same tools are what a script can call;
-`execute` itself is the interface, not a tool to turn off.
+Ask's built-in loop gives a subagent `read`, `list`, `grep`, `git`, `fetch` and `search`, plus
+`write`, `edit` and `shell` in a write task. `ask tools` lists each tool, its source and
+whether it's on. A [Code Mode](sessions.md#code-mode) script can call the same tools.
+You can't turn off `execute` itself. It's the interface for running scripts.
 
 ```sh
 ask tools               # every tool, built-in or from an extension
@@ -32,20 +32,22 @@ ask tools off shell     # write tasks edit files but run no commands
 ask tools on shell
 ```
 
-Turning one off sets it to `false` under `"tools"` in `~/.ask/config.json`, which you can also
-edit. An extension's tool with a built-in's name replaces the built-in, so an extension can
-swap Ask’s `search` for another engine, or `fetch` for one that renders pages. A read-only task
-only takes read-only tools, so a replacement for `read`, `list`, `grep`, `git`, `fetch` or
-`search` must say `readonly: true`. These are tools for Ask’s built-in loop. Claude Code and Codex use their
-own.
+Turning a tool off sets it to `false` under `"tools"` in `~/.ask/config.json`. You can also edit
+the file. To replace a built-in tool, give an extension tool the same name. For example, you can
+replace Ask's `search` with another engine or use a version of `fetch` that renders pages.
+Read-only tasks can use only read-only tools. A replacement for `read`, `list`, `grep`, `git`,
+`fetch` or `search` must declare `readonly: true`. These settings apply to Ask's built-in loop.
+Claude Code and Codex use their own tools.
 
 Callers can also narrow access for one task with the [request's `tools` list](requests.md#start).
-For [Code Mode](sessions.md#code-mode), tool authors can put fields on a tool's result: name them in `structured`, as a type like
-`"{ rows: object[], total: number }"`, and when `run` receives `format: "json"` return JSON
-`{ text, data }` with the text the result prints as and an object holding those fields. Code Mode
-decodes it inside the sandbox. A `paths` field makes the result the array of those paths in a
-script, and `scripting` is a sentence shown only in the Code Mode catalog. Keep the default
-text response: it is what a model calling the tool directly sees.
+
+To add fields to a tool's result in [Code Mode](sessions.md#code-mode), declare their types
+in `structured`, for example `"{ rows: object[], total: number }"`. When `run` receives
+`format: "json"`, return JSON `{ text, data }` with the text to display and an object
+containing the declared fields. Code Mode decodes the JSON inside the
+sandbox. If the result has a `paths` field, the script gets an array of those paths.
+Use `scripting` for a sentence that appears only in the Code Mode catalog. Keep the default
+text response for models that call the tool directly.
 
 ## Installing an extension
 
@@ -54,19 +56,19 @@ ask install ./my-harness
 ask install https://github.com/someone/ask-gemini
 ```
 
-An extension is a folder or a Git repository. Ask clones a repository, loads it to check it, then copies
-it to `~/.ask/extensions/NAME` (made only when the first extension is installed). Installing it
-again updates it. `ask remove NAME` deletes it. An extension runs as part of Ask, with your
-permissions, so install only ones you trust. One that fails to load, or takes over ten seconds,
-is skipped, and `ask doctor` says why.
+An extension is a folder or a Git repository. Ask clones a repository, loads the extension
+to check it, then copies it to `~/.ask/extensions/NAME`. Ask creates the extensions directory
+on the first install. Install an extension again to update it. `ask remove NAME` deletes it.
+Ask skips extensions that fail to load or take more than ten seconds to load.
+Run `ask doctor` to find out why.
 
 ## Writing an extension
 
-An extension is an ES module, `index.js` or `package.json`'s `"main"`, whose default export
-names it and adds a harness, tools for Ask’s built-in loop, or both. It is loaded as it is, so it
-imports only Node's built-ins and its own files. Bundle anything else. For TypeScript, the
-`Extension`, `Harness` and `Tool` types come from `@arocomputer/ask` as a development
-dependency.
+Use an ES module as the entry point, either `index.js` or the file named by `package.json`'s
+`"main"`. Its default export names the extension and adds a harness, tools for Ask's built-in
+loop, or both. Ask loads the module as written. Import only Node's built-ins and your own
+files. Bundle anything else. For TypeScript, get the `Extension`, `Harness` and `Tool` types
+from `@arocomputer/ask` as a development dependency.
 
 ```js
 // index.js
@@ -105,24 +107,25 @@ export default {
 ```
 
 - **name** uses lowercase letters, digits and dashes. It names the folder and the harness.
-- **harness.run** runs one turn. `history`, when given, is the conversation so far as text, for
-  a harness that wasn't part of it. Send it before the prompt. `session` is the harness's own
-  session to continue, when there is one. `prompt` is absent when a stopped turn is resumed.
-  Stop when `signal` aborts. Honor `write`. A read-only task must not change anything. Keep the
-  agent to `dir` as far as it allows, and, as Ask’s own harnesses do, don't pass `*_API_KEY`
-  variables on unless `settings.env` sets them.
+- **harness.run** runs one turn. If the harness missed earlier turns, `history` contains the
+  conversation so far as text. Send it before the prompt. If the harness has a session to
+  continue, `session` identifies it. Ask omits `prompt` when resuming a stopped turn.
+  Stop when `signal` aborts. Honor `write`. A read-only task must not change anything. Restrict
+  the agent to `dir` as far as it allows. Follow Ask's own harnesses and pass `*_API_KEY`
+  variables only if `settings.env` sets them.
 - **harness.status** says whether it can run here, and how to fix it if not.
-- **harness.parent**, optional, reads the calling conversation's id from the environment a
-  command run by that agent gets, so ask can scope `sessions` to it.
-- **tools** are added to Ask’s built-in loop. One with a built-in's name replaces it. Read-only
-  tasks get only tools marked `readonly`, and may run those in parallel. `run(args, context)`
-  gets `context.dir`, the task’s folder, and `context.signal`, which aborts when the task stops.
-  Write tasks also get `context.sandbox`, whose `command(script)` gives the program, arguments
-  and environment that run a shell command in Ask’s sandbox. A tool that runs commands should
-  use it. It returns the text the model sees. What it throws reaches the model as an error.
+- **harness.parent** is optional. It reads the calling conversation's ID from the environment
+  the agent passes to commands. Ask uses the ID to limit `sessions` to that conversation.
+- **tools** lists the tools to add to Ask's built-in loop. A tool with the same name as a
+  built-in tool replaces it. Read-only tasks get only tools marked `readonly` and can run them
+  in parallel. `run(args, context)` gets `context.dir`, the task's folder, and `context.signal`,
+  which aborts when the task stops.
+  Write tasks also get `context.sandbox`. Use its `command(script)` method for shell commands.
+  It returns the program, arguments and environment needed to run the command in Ask's
+  sandbox. The model receives the text the tool returns or the error it throws.
 
-For example, an extension that replaces `search` with [ddgs](https://github.com/deedy5/ddgs),
-for people who have it installed (`pip install ddgs`).
+This extension replaces `search` with [ddgs](https://github.com/deedy5/ddgs). It requires
+ddgs, which you can install with `pip install ddgs`.
 
 ```js
 // ~/my-search/index.js; install with: ask install ~/my-search
