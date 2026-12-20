@@ -30,7 +30,7 @@ curl -fsSL https://get.aro.computer/ask/install.sh | sh -s -- --version v1.0.0 -
 1. Run `ask --version`. If your shell can't find Ask, check that the install directory
    is on your `PATH` and open a new terminal.
 2. Run `ask settings`. Choose **Connect a provider**, follow the prompts and pick
-   a default model. See [Settings](settings.md) for other ways to connect.
+   a default model. See [Connect a provider](providers.md) for other ways to connect.
 3. Run `ask doctor`. Look for a working model, sandbox and background worker.
    If a check fails, follow its suggestion and run the check again.
 

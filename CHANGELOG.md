@@ -63,7 +63,7 @@ Code Mode, faster reads and a tighter sandbox
 
 - **Breaking:** Ask sends an API key only to the provider's known address, one you set as `base_url`,
   or your own computer, so a changed model catalog can't redirect it. If you use a provider that
-  `ask settings` doesn't offer, add its address once. [Where keys go](docs/settings.md#where-keys-go).
+  `ask settings` doesn't offer, add its address once. [Where keys go](docs/providers.md#where-keys-go).
 - On Linux, confined commands can't read other programs' shared memory or your keyring.
 - Stopping a Claude Code or Codex task ends it even when it ignores the request.
 - A follow-up sent the moment a task finishes no longer fails with "still running".

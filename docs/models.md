@@ -33,7 +33,7 @@ supply a different one. Ask carries the conversation across providers.
 
 Use [Claude Code or Codex](agents.md) to run tasks through your installed agent.
 `claude/MODEL` and `codex/MODEL` use the agent's own sign-in. The separate
-[ChatGPT connection](settings.md#chatgpt) makes your account's models available
+[ChatGPT connection](providers.md#chatgpt) makes your account's models available
 under `chatgpt/`.
 
 ## The catalog
@@ -43,13 +43,13 @@ for offline use. It checks for updates when it needs the catalog and the copy is
 at least a day old. Run `ask models --refresh` to refresh it sooner. The catalog
 describes endpoints and protocols. A provider can use different protocols for
 different models. The catalog can't choose where your keys go: Ask checks each
-address against [the ones it trusts](settings.md#where-keys-go).
+address against [the ones it trusts](providers.md#where-keys-go).
 
 Ask supports the OpenAI Responses API, Chat Completions and Anthropic Messages.
 It filters out models that can't call tools or require another protocol.
 A catalog listing doesn't guarantee that Ask can authenticate with a provider.
-Check [API keys](settings.md#api-keys) for guided setup or connect a
-[custom endpoint](settings.md#custom-openai-compatible-endpoints).
+Check [API keys](providers.md#api-keys) for guided setup or connect a
+[custom endpoint](providers.md#custom-openai-compatible-endpoints).
 
 ## Effort
 
