@@ -33,13 +33,13 @@ gh workflow run release.yml -f tag=vX.Y.Z   # open the release's pull request; m
 | Change Linux confinement | `native/sandbox.c` and [sandbox design](docs/sandbox.md) |
 | Exercise a command or provider | `test/cli.test.ts` and `test/fake.ts` |
 | Package a release | `scripts/release/` and [release guide](docs/development.md#releasing) |
-| Change how main is protected | `.github/rulesets/main.json`, then the same change on GitHub, then `check.sh` |
+| Change how dev is protected | `.github/rulesets/dev.json`, then the same change on GitHub, then `check.sh` |
 
 [The source map](src/README.md) follows a request through the code and lists the import layers.
 `test/` mirrors `src/`. A file can import from its own layer and those below it.
 In `docs/`, `development.md`, `sandbox.md` and `terminal.md` are for contributors; the rest are user guides. The guides
 `docs/README.md` links, in its order and under its `##` groups, and `CHANGELOG.md` go live on
-aro.computer within minutes of reaching main (`.github/workflows/docs.yml`). Each guide starts with
+aro.computer within minutes of reaching dev (`.github/workflows/docs.yml`). Each guide starts with
 `# Title`; a link must point at a file that exists, and a `#section` at one of its `##` headings,
 or the site refuses the sync and keeps what it had.
 

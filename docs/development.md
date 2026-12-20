@@ -22,8 +22,8 @@ See [the sandbox](sandbox.md) and [terminal design](terminal.md) for design deta
 ## CI
 
 Every pull request runs `unit` on the newest Linux and macOS, `e2e` on the oldest supported ones
-and WSL, `lint`, `build` and `audit`. `ci` passes only when all of them do, and main requires it
-along with `workflows` and `secrets`. If you change main's ruleset in `.github/rulesets/main.json`,
+and WSL, `lint`, `build` and `audit`. `ci` passes only when all of them do, and dev requires it
+along with `workflows` and `secrets`. If you change dev's ruleset in `.github/rulesets/dev.json`,
 make the same change on GitHub, then run `sh .github/rulesets/check.sh`.
 
 ## Code Mode's engine
@@ -40,7 +40,7 @@ binary's system and architecture. It runs only the binary built for this machine
 
 ## Releasing
 
-A release is a `vX.Y.Z` tag on a commit that passed push CI on main. Omit leading zeros.
+A release is a `vX.Y.Z` tag on a commit that passed push CI on dev. Omit leading zeros.
 The tag starts the build. Publishing requires the owner's approval.
 
 A `vX.Y.Z-rc.N` tag marks a pre-release. It gets the same checks and archives. GitHub marks
@@ -62,7 +62,7 @@ can display incorrectly.
 1. The owner chooses the version. On GitHub, open Actions, **release**, **Run workflow** and type it,
    or run `gh workflow run release.yml -f tag=vX.Y.Z`. A pull request opens that moves the
    Unreleased notes under that version.
-2. Merge the pull request to release that version. Once CI passes on main, the workflow tags
+2. Merge the pull request to release that version. Once CI passes on dev, the workflow tags
    and builds it.
 3. Approve the `publish` job, which waits in the `Release` environment before anything goes out.
 
@@ -75,7 +75,7 @@ If tagging fails, rerun the failed job. Never move or delete a tag. Use a new ve
 `.github/workflows/release.yml` opens the pull request and creates the tag with Aro's shared
 [release actions](https://github.com/arocomputer/actions/tree/main/release). Both steps run as
 `thearobot`, Aro's machine account, with `BOT_TOKEN` from the `Automations` environment.
-Only main can use that environment. A tag pushed with the workflow's own token wouldn't
+Only dev can use that environment. A tag pushed with the workflow's own token wouldn't
 start the release.
 
 The tag starts the build and publication jobs. A single job publishes everything in the
@@ -84,7 +84,7 @@ The tag starts the build and publication jobs. A single job publishes everything
 on the release pull request links to the approval. The comment then shows where to get
 the release or what failed.
 
-1. **verify** checks that the stable tag is on main and its exact commit passed main push CI.
+1. **verify** checks that the stable tag is on dev and its exact commit passed dev push CI.
    It checks that `CHANGELOG.md` has exactly one nonempty section for the tag and runs
    `./x check`. The same checks apply to tags pushed by maintainers.
 
@@ -120,7 +120,7 @@ the release or what failed.
 
 ## Where people get it
 
-- `curl -fsSL https://raw.githubusercontent.com/arocomputer/ask/main/install.sh | sh`: `install.sh` from main, which downloads
+- `curl -fsSL https://get.aro.computer/ask/install.sh | sh`: `install.sh` from dev, which downloads
   the latest release and checks its checksum.
 - `brew install arocomputer/tap/ask`: from Aro's tap.
 - `npm install -g @arocomputer/ask`: from npm, published by the release workflow.

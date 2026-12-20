@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
   pull_request:
   push:
-    branches: [main]
+    branches: [dev]
 
 permissions:
   contents: read
@@ -190,7 +190,7 @@ jobs:
       - name: Check dependencies for known vulnerabilities
         run: ./x audit
 
-  # The one check main's ruleset requires: it passes only when every job above did.
+  # The one check dev's ruleset requires: it passes only when every job above did.
   gate:
     name: ci
     if: always()

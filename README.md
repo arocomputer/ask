@@ -5,12 +5,12 @@
 
 <p align="center">
   <a href="https://github.com/arocomputer/ask/releases/latest"><img src="https://img.shields.io/github/v/release/arocomputer/ask?style=flat-square&color=f2611d&label=release" alt="Release"></a>
-  <a href="https://github.com/arocomputer/ask/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/arocomputer/ask/ci.yml?branch=main&style=flat-square&color=f2611d&label=ci" alt="CI"></a>
+  <a href="https://github.com/arocomputer/ask/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/arocomputer/ask/ci.yml?branch=dev&style=flat-square&color=f2611d&label=ci" alt="CI"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-f2611d?style=flat-square" alt="Apache-2.0"></a>
 </p>
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/arocomputer/ask/main/install.sh | sh
+curl -fsSL https://get.aro.computer/ask/install.sh | sh
 ask settings
 ```
 
@@ -87,7 +87,7 @@ own loop from one turn to the next. Extensions add more harnesses, or tools.
 ## Install
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/arocomputer/ask/main/install.sh | sh     # macOS and Linux
+curl -fsSL https://get.aro.computer/ask/install.sh | sh     # macOS and Linux
 brew install arocomputer/tap/ask
 npm install -g @arocomputer/ask                                                      # Node 24 or newer
 ```
