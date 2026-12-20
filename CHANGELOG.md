@@ -23,6 +23,8 @@ rejects any other shape.
 
 ## Unreleased
 
+## v0.1.2 · 2026-12-20
+
 Code Mode, faster reads and a tighter sandbox
 
 ### New
