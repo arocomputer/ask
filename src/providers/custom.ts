@@ -31,6 +31,16 @@ export function id(name: string): string {
   return `custom-${slug}`
 }
 
+/** Whether a URL stays on this computer. */
+export function local(url: URL): boolean {
+  return (
+    url.hostname === "localhost" ||
+    url.hostname.endsWith(".localhost") ||
+    url.hostname === "[::1]" ||
+    /^127(\.\d{1,3}){3}$/.test(url.hostname)
+  )
+}
+
 /** Validate a base URL and require TLS before sending a key to a non-local HTTP endpoint. */
 export function baseURL(value: string, hasKey: boolean): string {
   let url: URL
@@ -48,12 +58,7 @@ export function baseURL(value: string, hasKey: boolean): string {
     url.hash
   )
     throw new Error("Use an HTTP(S) endpoint URL without credentials, query or fragment")
-  const local =
-    url.hostname === "localhost" ||
-    url.hostname.endsWith(".localhost") ||
-    url.hostname === "[::1]" ||
-    /^127(\.\d{1,3}){3}$/.test(url.hostname)
-  if (hasKey && url.protocol !== "https:" && !local)
+  if (hasKey && url.protocol !== "https:" && !local(url))
     throw new Error("Use HTTPS when sending an API key; HTTP is allowed only for localhost")
   return url.toString().replace(/\/+$/, "")
 }

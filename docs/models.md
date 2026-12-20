@@ -42,7 +42,8 @@ Ask saves the [models.dev](https://models.dev) catalog in `~/.ask/cache/models.j
 for offline use. It checks for updates when it needs the catalog and the copy is
 at least a day old. Run `ask models --refresh` to refresh it sooner. The catalog
 describes endpoints and protocols. A provider can use different protocols for
-different models.
+different models. The catalog can't choose where your keys go: Ask checks each
+address against [the ones it trusts](settings.md#where-keys-go).
 
 Ask supports the OpenAI Responses API, Chat Completions and Anthropic Messages.
 It filters out models that can't call tools or require another protocol.

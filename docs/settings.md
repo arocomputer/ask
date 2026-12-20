@@ -189,8 +189,23 @@ The catalog lists more providers. A listing doesn't mean Ask has verified how to
 with that provider's API key. OpenCode's free models only work inside OpenCode, so Ask
 doesn't offer them.
 
-A provider may also have `"base_url"` to send its requests somewhere other than the catalog's
-endpoint, such as a proxy.
+## Where keys go
+
+Ask sends a key only to an address it has reason to trust:
+
+- the API address built into Ask for each provider in the table above
+- the `base_url` you set for that provider in `auth.json`
+- a server on your own computer
+
+Any other address comes from the downloaded catalog, so Ask refuses to send the key there.
+To use another provider from the catalog, copy its API address from the provider's own
+documentation into `auth.json`. The key can stay in its environment variable.
+
+```json
+{ "nvidia": { "base_url": "https://integrate.api.nvidia.com/v1" } }
+```
+
+You can also set `base_url` to send a provider's requests through a proxy.
 
 ## Keys from the environment
 

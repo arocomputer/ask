@@ -32,7 +32,8 @@ const common = ["opencode-go", "opencode", "openai", "anthropic", "openrouter", 
 
 /**
  * Where to get a key for the common providers: the page, where on it when that isn't obvious,
- * and how the key starts. Only these providers are offered for a pasted key.
+ * and how the key starts. Only these providers are offered for a pasted key, and each needs its
+ * API address in providers/client.ts.
  */
 const keyPages: Record<string, { page: string; where?: string; prefix?: string }> = {
   "opencode-go": {
