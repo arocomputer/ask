@@ -6,6 +6,8 @@ Each release is a `## vX.Y.Z · YYYY-MM-DD` section, newest first; changes land 
 
 - the first line is the release's title, a few words;
 - an optional paragraph after it says what the release is about;
+- a release with a lot in it opens with `### Highlights`: up to four new or improved things, each
+  `**Short title.** One or two sentences.`, and not repeated in the lists below;
 - `### New`, `### Improved` and `### Fixed` list its changes, one bullet each, in that order,
   leaving out any heading with nothing under it;
 - a bullet is one sentence where it can be. It has at most one link, at its end, and only when
@@ -14,8 +16,9 @@ Each release is a `## vX.Y.Z · YYYY-MM-DD` section, newest first; changes land 
 - start a change that breaks someone's setup with `**Breaking:**`, exactly so.
 
 The section becomes the GitHub release's notes, and aro.computer/ask/changelog shows it once
-it's released; Unreleased stays here. The page folds Improved and Fixed behind their counts but
-always shows breaking changes, and it rejects any other shape.
+it's released; Unreleased stays here. The page shows the highlights, or New when there are
+none, and folds the other lists behind their counts. It always shows breaking changes, and it
+rejects any other shape.
 -->
 
 ## Unreleased
@@ -80,27 +83,32 @@ ask hands work to subagents for the coding agent you already use. Your agent sen
 request; ask runs the tasks on any model you choose, read-only or with write access, and returns
 their answers.
 
+### Highlights
+
+- **One request, many tasks.** Send one JSON request on stdin and get one JSON response on stdout.
+  `start` can return when the first task finishes; `collect`, `continue`, `stop` and `show` handle
+  the rest. `ask -h requests` and `docs/requests.md` describe every request.
+- **Bring the plan you have.** Sign in with ChatGPT in `ask settings` to use a Plus or Pro plan
+  instead of an API key, or run tasks with your own Claude Code (`claude/MODEL`) or Codex
+  (`codex/MODEL`).
+- **Writes stay in their folder.** A write task's commands run in a sandbox that writes only the
+  task's folder, can't read your home folder and gets no secrets from the environment.
+- **A worktree for each task.** Set `"worktree": true` to give a task its own git worktree and
+  branch. ask lists every file a write task changed, including in commits it made.
+
 ### New
 
-- Hand work to ask as one JSON request on stdin, with one JSON response on stdout: `start` many
-  tasks at once, optionally returning when the first finishes, then `collect`, `continue`,
-  `stop` and `show`. `ask -h requests` and `docs/requests.md` describe every request.
 - Run every task on ask's own agent loop, talking to the model directly over OpenAI's Responses
   API, chat completions or Anthropic's Messages API. Models are named `provider/model`.
 - Read-only tasks get `read`, `list` and `grep`; write tasks also get `write`, `edit` and
   `shell`, confined to their folder and without provider keys in their environment. Every task
   gets read-only `git`, `fetch` for public web pages and `search`, a free web search with no key.
-- Give a task its own git worktree and branch with `"worktree": true`. ask lists every file a
-  write task changed, including in commits it made.
 - Make a session one conversation: `continue` adds a turn with everything before it, or resumes
   a stopped or failed one from where it left off.
-- Run a write task's commands in a sandbox that writes only the task's folder, can't read your
-  home folder and gets no secrets from the environment. Linux installs bring their own
-  bubblewrap; macOS uses the system sandbox. Set `"sandbox": false` to turn it off.
-- Run tasks with your own Claude Code (`claude/MODEL`) or Codex (`codex/MODEL`), kept to the
-  task: no hooks, MCP servers, settings files or API keys.
-- Sign in with ChatGPT in `ask settings` to use a Plus or Pro plan instead of an API key, from
-  another device or over SSH too.
+- The sandbox uses bubblewrap on Linux, which installs bring with them, and the system sandbox on
+  macOS. Set `"sandbox": false` to turn it off.
+- Claude Code and Codex are kept to the task: no hooks, MCP servers, settings files or API keys.
+- Sign in with ChatGPT from another device or over SSH too.
 - `ask settings` adds providers with a checked key, custom OpenAI-compatible endpoints, your
   models and the default; `ask doctor` checks everything a task needs.
 - When a conversation outgrows the model's context, older turns are summarized into a
