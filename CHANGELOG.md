@@ -23,19 +23,26 @@ rejects any other shape.
 
 ## Unreleased
 
+## v0.1.2 · 2026-12-20
+
 Code Mode, faster reads and a tighter sandbox
+
+### Highlights
+
+- **Code Mode.** Set `"codemode": true` in `config.json` and the model writes one script over Ask's
+  tools instead of calling them one at a time. In our tests it took fewer turns and tokens on every
+  model tried, though one model reviewed diffs less thoroughly, so it's off by default.
+- **Faster reads and edits.** `read`, `list` and `grep` take under a millisecond after the first call
+  in a turn, down from about 85. Edits take less than half the time in a large project.
+- **Use Ask from OpenCode.** `ask install skill` supports it as well as Claude Code and Codex. Add
+  `--prefer-ask` to turn off their built-in subagents; `ask remove skill` undoes Ask's changes.
 
 ### New
 
-- Code Mode, off by default. Set `"codemode": true` in `config.json` and the model writes one
-  script over Ask's tools instead of calling them one at a time. In our tests it took fewer turns
-  and tokens on every model tried, though one model reviewed diffs less thoroughly.
 - A per-task `tools` list, to choose which tools Ask's own loop may use.
 
 ### Improved
 
-- `read`, `list` and `grep` take under a millisecond after the first call in a turn, down from about 85.
-- Edits take less than half the time in a large project.
 - `grep` takes `(?i)` and a `limit`, and says what it searched when it finds nothing. `list` gives
   paths that go straight to `read`.
 - The `git` tool also runs `grep`, `ls-files`, `ls-tree`, `rev-parse`, `rev-list`, `merge-base`
@@ -45,9 +52,7 @@ Code Mode, faster reads and a tighter sandbox
 - A model stuck repeating the same call is told so, then stopped after six in a row.
 - Subagents stop sooner when what they're looking for isn't there, and follow the answer format
   you ask for, such as JSON only.
-- `ask install skill` supports OpenCode as well as Claude Code and Codex. Add `--prefer-ask` to
-  turn off their built-in subagents; `ask remove skill` undoes Ask's changes.
-- Ask no longer reads anything from the Go version. `ask legacy` is gone, and `max_cost`,
+- **Breaking:** Ask no longer reads anything from the Go version. `ask legacy` is gone, and `max_cost`,
   `worktree`, `worktrees` and `branches` in `config.json` are ignored. Your old files in
   `~/.ask/agent` stay where they are.
 - Extension tools no longer get `models.large`, which nothing used.
@@ -56,9 +61,9 @@ Code Mode, faster reads and a tighter sandbox
 
 ### Fixed
 
-- A changed model catalog can't redirect your API keys. Ask sends a key only to the provider's known
-  address, one you set as `base_url`, or your own computer. If you use a provider that
-  `ask settings` doesn't offer, [add its address](docs/settings.md#where-keys-go) once.
+- **Breaking:** Ask sends an API key only to the provider's known address, one you set as `base_url`,
+  or your own computer, so a changed model catalog can't redirect it. If you use a provider that
+  `ask settings` doesn't offer, add its address once. [Where keys go](docs/settings.md#where-keys-go).
 - On Linux, confined commands can't read other programs' shared memory or your keyring.
 - Stopping a Claude Code or Codex task ends it even when it ignores the request.
 - A follow-up sent the moment a task finishes no longer fails with "still running".
