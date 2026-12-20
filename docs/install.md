@@ -7,7 +7,7 @@ Node.js 24 or newer, you can also use [npm](#npm). Choose one method, then
 ## The installer
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/arocomputer/ask/main/install.sh | sh
+curl -fsSL https://get.aro.computer/ask/install.sh | sh
 ```
 
 The installer checks the macOS or Linux release against `checksums.txt` and puts
@@ -19,7 +19,7 @@ To choose a release and install directory, replace the example version below
 with a published tag.
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/arocomputer/ask/main/install.sh | sh -s -- --version v1.0.0 --dir ~/bin
+curl -fsSL https://get.aro.computer/ask/install.sh | sh -s -- --version v1.0.0 --dir ~/bin
 ```
 
 `ASK_INSTALL_DIR` and `ASK_VERSION` do the same as `--dir` and `--version`. The script is
