@@ -1,10 +1,31 @@
 import assert from "node:assert/strict"
 import { describe, test } from "node:test"
 import { chat } from "@arocomputer/ai"
-import { ProviderError, withRetries } from "../../src/providers/client.ts"
+import { connect, ProviderError, withRetries } from "../../src/providers/client.ts"
 import { serve } from "../fake.ts"
 
 const req = { model: "m", instructions: "", messages: [{ role: "user" as const, text: "hi" }], tools: [] }
+
+test("a key goes only to the provider's own address, one the user saved, or this computer", () => {
+  const open =
+    (provider: string, url: string, key = "k", saved?: string) =>
+    () =>
+      connect({ provider, id: "m", name: "M", protocol: "chat", baseURL: url, env: [], reasoning: false }, key, saved)
+  for (const [provider, url] of [
+    ["openai", "https://catalog.invalid/v1"],
+    ["openai", "https://api.openai.com.catalog.invalid/v1"],
+    ["openai", "https://api.openai.com@catalog.invalid/v1"],
+    ["openai", "http://api.openai.com/v1"],
+    ["groq", "https://api.openai.com/v1"],
+    ["unlisted", "https://api.unlisted.invalid/v1"],
+    ["constructor", "https://api.unlisted.invalid/v1"],
+  ])
+    assert.throws(open(provider, url), /won't send your .* key/, `${provider} at ${url}`)
+  assert.doesNotThrow(open("openai", "https://api.openai.com/v1"))
+  assert.doesNotThrow(open("unlisted", "https://api.unlisted.invalid/v1", "k", "https://api.unlisted.invalid/v1"))
+  assert.doesNotThrow(open("unlisted", "http://127.0.0.1:1234/v1"))
+  assert.doesNotThrow(open("unlisted", "https://api.unlisted.invalid/v1", ""))
+})
 
 describe("retries", () => {
   test("a transient failure is retried and reported", async () => {
