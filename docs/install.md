@@ -23,11 +23,11 @@ curl -fsSL https://raw.githubusercontent.com/arocomputer/ask/main/install.sh | s
 ```
 
 `ASK_INSTALL_DIR` and `ASK_VERSION` do the same as `--dir` and `--version`. The script is
-[`install.sh`](../install.sh) in Ask’s repository. Run it again to update.
+[`install.sh`](../install.sh) in Ask's repository. Run it again to update.
 
 ## Set up
 
-1. Run `ask --version`. If your shell can’t find Ask, check that the install directory
+1. Run `ask --version`. If your shell can't find Ask, check that the install directory
    is on your `PATH` and open a new terminal.
 2. Run `ask settings`. Choose **Connect a provider**, follow the prompts and pick
    a default model. See [Settings](settings.md) for other ways to connect.
@@ -38,13 +38,13 @@ Once those checks pass, [send your first request](first.md).
 
 ## Homebrew
 
-Ask is in [Aro’s Homebrew tap](https://github.com/arocomputer/homebrew-tap).
+Ask is in [Aro's Homebrew tap](https://github.com/arocomputer/homebrew-tap).
 
 ```sh
 brew install arocomputer/tap/ask
 ```
 
-Each release updates the formula, so `brew upgrade ask` brings the latest.
+The formula tracks the latest stable release. Run `brew upgrade ask` to update.
 
 ## npm
 
@@ -54,15 +54,16 @@ npm install -g @arocomputer/ask
 
 `bun add -g @arocomputer/ask` installs the same package. Either way, Ask runs on Node.js 24 or newer.
 
-The same package is a library. The function in `import { handle } from "@arocomputer/ask"` takes the requests
-described in [Requests](requests.md) and returns the same responses.
+You can also use the package as a library. The function in
+`import { handle } from "@arocomputer/ask"` accepts the requests described in
+[Requests](requests.md) and returns the same responses.
 
 ## By hand
 
 Download `ask_VERSION_OS_ARCH.tar.gz` for your system and `checksums.txt` from
-[Releases](https://github.com/arocomputer/ask/releases/latest), check the archive's SHA-256
-(`sha256sum` on Linux, `shasum -a 256` on macOS), extract it and put `ask` on your `PATH`. Each
-archive's build provenance can be verified with
+[Releases](https://github.com/arocomputer/ask/releases/latest). Check the archive's SHA-256
+with `sha256sum` on Linux or `shasum -a 256` on macOS. Extract the archive and put `ask`
+on your `PATH`. To verify the archive's build provenance, run
 `gh attestation verify ask_VERSION_OS_ARCH.tar.gz -R arocomputer/ask`.
 On Linux, keep both helper executables beside `ask` and retain the source/license archive.
 
@@ -70,7 +71,7 @@ On Linux, keep both helper executables beside `ask` and retain the source/licens
 
 Git lets Ask create worktrees and report changed files. The system `ps` command
 (`procps` on minimal Linux images) lets Ask identify workers before stopping or
-restarting them. Ask refuses to guess when it can’t verify a worker.
+restarting them. Ask refuses to guess when it can't verify a worker.
 
 macOS uses Seatbelt. Linux needs Landlock and working unprivileged user namespaces.
 Linux releases include `ask.sandbox` and a static, non-setuid copy of bubblewrap

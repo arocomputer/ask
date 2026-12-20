@@ -2,9 +2,9 @@
 
 Start with two questions about a project you know. Both tasks are read-only and
 use your default model. They send project context to that model and count toward
-your provider’s usage.
+your provider's usage.
 
-[Install Ask](install.md#set-up) and open a terminal in a project you’re comfortable
+[Install Ask](install.md#set-up) and open a terminal in a project you're comfortable
 sharing with your provider.
 
 ## Start two tasks
@@ -28,7 +28,7 @@ returns when the first task finishes or 30 seconds pass. Each task gets its own 
 
 ## Read the result
 
-In a TypeScript project, you might see something like this.
+Here's an example from a TypeScript project.
 
 ```json
 {
@@ -47,9 +47,8 @@ In a TypeScript project, you might see something like this.
 }
 ```
 
-Your IDs and answers will differ. If both tasks succeeded, you already have both answers.
-If a task failed, read its `error.hint` and run [ask doctor](settings.md#ask-doctor)
-to check your setup.
+Your IDs and answers will differ. If a task failed, read its `error.hint` and run
+[ask doctor](settings.md#ask-doctor) to check your setup.
 
 ## Collect the rest
 
@@ -62,7 +61,7 @@ ask <<'EOF'
 EOF
 ```
 
-Repeat with just the remaining IDs until each task has finished. A short wait leaves
+Repeat with the remaining IDs until each task has finished. A short wait leaves
 the tasks running. The separate [timeout](requests.md#start) limits each turn.
 
 ## Look inside a session
@@ -75,7 +74,7 @@ ask show k3f9a2
 ```
 
 The first command lists recent tasks. The second shows the prompt, answer and steps,
-so you can check which files the subagent actually read.
+so you can check which files the subagent read.
 
 Your coding agent can send these requests for you. [Install the agent skill](agents.md#the-agent-skill)
 to teach it how, or [continue a session](sessions.md#asking-a-follow-up) yourself.

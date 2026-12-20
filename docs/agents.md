@@ -1,28 +1,27 @@
 # Claude Code and Codex
 
-There are two ways to use Ask with your coding agent. You can teach your agent to
-**send tasks to Ask**, or let Ask **run a task with that agent**. You can use either
-direction independently.
+You can teach your coding agent to **send tasks to Ask**, let Ask **run a task with
+that agent**, or do both.
 
 ## The agent skill
 
 `ask install skill` writes a short skill, `skills/ask/SKILL.md`, into `~/.claude`, `~/.codex` and
 `~/.config/opencode` if those directories exist. Ask respects `CLAUDE_CONFIG_DIR`, `CODEX_HOME`
-and `XDG_CONFIG_HOME`. OpenCode can send tasks to Ask. A previous skill is
-saved as `SKILL.md.bak`.
+and `XDG_CONFIG_HOME`. OpenCode can send tasks to Ask. Ask saves any previous skill
+as `SKILL.md.bak`.
 
-To use ask instead of native subagents, opt in with `ask install skill --prefer-ask`. This
+To use Ask instead of native subagents, run `ask install skill --prefer-ask`. This
 adds `Agent` to Claude Code's deny list, sets Codex's `agents.enabled` to `false`, and adds
-an OpenCode V2 `subagent` deny rule. It edits only user settings, not project or managed
-policy. If ask can't safely edit a config (for example, an unsupported layout or a symlink),
-it reports the problem rather than rewriting the file. Plain `ask install skill` doesn't
+an OpenCode V2 `subagent` deny rule. Ask edits only user settings. It leaves project and managed
+policy unchanged. If the file is a symlink, has an unsupported layout or is otherwise unsafe
+to edit, Ask reports the problem and leaves it alone. Plain `ask install skill` doesn't
 change native delegation settings.
 
-Run `ask remove skill` with the same `ASK_HOME` before uninstalling ask. It restores the
-setting ask changed, keeps a native deny that was already there, and puts back a previous
-skill if Ask’s own copy is still unchanged. It preserves unrelated edits. If it can't
-identify a caller's settings change, it reports the conflict and leaves that caller alone
-while still cleaning up the others. Open a new caller session to pick up the change.
+Run `ask remove skill` with the same `ASK_HOME` before uninstalling Ask. Ask restores
+the setting it changed and preserves any existing deny rule and unrelated edits. It restores
+a previous skill if its own copy is unchanged. If Ask can't identify a caller's settings
+change, it reports the conflict and leaves that caller alone. It still cleans up the others.
+Open a new caller session for the change to take effect.
 
 ## Running a task with an installed agent
 
@@ -60,24 +59,23 @@ afterward. Ask rejects model names that a command could interpret as flags.
 | Agent | Read-only task | Write task |
 | --- | --- | --- |
 | Ask | Read files and inspect Git without a shell | Edit files and run [sandboxed commands](permissions.md#read-and-write) |
-| Claude Code | Read files in the task folder | Edit files and run commands where Claude Code’s sandbox is available |
+| Claude Code | Read files in the task folder | Edit files and run commands where Claude Code's sandbox is available |
 | Codex | Run read-only commands with access to the project, system and toolchains | Also write in the project and temporary folders |
 
 These are the default confined policies. Setting [sandbox](settings.md#sandbox)
 to false disables OS confinement for all three. Command overrides, extra arguments
 and extensions are trusted code and can change these guarantees.
 
-Claude Code uses Anthropic’s hosted WebSearch tool. Codex uses OpenAI’s cached
+Claude Code uses Anthropic's hosted WebSearch tool. Codex uses OpenAI's cached
 search index. Both services run outside the local command sandbox. Codex commands
-can read example environment files but can’t read `.env` or `.env.local`.
+can read example environment files but can't read `.env` or `.env.local`.
 
 ## Moving between harnesses
 
-A session can change models from one turn to the next, even between Ask’s built-in loop and a
-harness, or from one harness to another. A harness continues its own session while turns stay
-with it. When a turn moves to a harness that wasn't part of the conversation, Ask sends the
-conversation so far along with the prompt, as text, so the new harness picks up where the last
-one stopped.
+You can change models on each turn, even between harnesses or between a harness and Ask's
+built-in loop. As long as you keep using the same harness, it continues its own session.
+When you switch harnesses, Ask sends the new harness the conversation so far as text along
+with the new prompt.
 
 ## Claude Code
 
@@ -87,17 +85,17 @@ model ID such as `claude/claude-sonnet-5-5`. For direct API access with your own
 key, use the `anthropic/` provider.
 
 Ask runs Claude Code with `--restricted`. File tools stay in the task folder.
-User and repository settings, hooks, MCP servers, slash commands, auto memory
-and background tasks are disabled. A request for permission is refused.
+Ask disables user and repository settings, hooks, MCP servers, slash commands,
+auto memory and background tasks. It denies permission requests.
 
 - Read tasks get Read, Grep and Glob.
 - Write tasks also get Edit, Write and Bash. Under the default sandbox, commands
-  can write in the task folder and a temporary folder. They can’t read your
+  can write in the task folder and a temporary folder. They can't read your
   home directory or use the network.
 
-Claude Code’s command sandbox needs macOS or a Linux installation with both
-`bubblewrap` and `socat`. If it can’t run, only read tasks are available with
-confinement enabled. Run `ask doctor` to check what’s missing.
+Claude Code's command sandbox needs macOS or a Linux installation with both
+`bubblewrap` and `socat`. If it can't run, only read tasks are available with
+confinement enabled. Run `ask doctor` to check what's missing.
 
 Anthropic permits running the unmodified Claude Code with the user's own sign-in, and asks
 developers building on it to use API keys. Ask’s reading is that running your own Claude Code
@@ -106,7 +104,7 @@ to you, use `anthropic/` models with an API key.
 
 ## Codex
 
-Use `codex/default` for Codex’s default model or `codex/MODEL` for a specific one.
+Use `codex/default` for Codex's default model or `codex/MODEL` for a specific one.
 Ask requires Codex 0.166 or newer.
 
 Ask supplies a permission profile and skips your Codex `config.toml`, including
@@ -120,7 +118,8 @@ Codex keeps `.git` read-only and returns the changed files for review.
 
 ## Changing how a harness runs
 
-`ask install` adds an entry for the harness to `~/.ask/config.json`, which you can edit. For example, you can specify a different Codex executable.
+`ask install` adds an entry for the harness to `~/.ask/config.json`. You can edit it to
+specify a different Codex executable, for example.
 
 ```json
 {
@@ -133,10 +132,10 @@ Codex keeps `.git` read-only and returns the changed files for review.
 ```
 
 - `command` specifies the program as a path or a name on your `PATH`.
-- `args` supplies extra arguments, placed after Ask’s own, so they can override them.
-- `env` supplies extra environment variables, set after Ask removes API keys, so a key set here is
-  passed on.
+- `args` adds arguments after Ask's own, so they can override them.
+- `env` adds environment variables after Ask removes API keys. The agent receives any key you
+  set here.
 
-`"extensions"` lists what is turned on. Taking a name out turns it off without uninstalling it,
-and an extension that is turned off is never loaded.
-`ask remove` deletes the `harnesses` entry only while it is as `ask install` wrote it.
+`"extensions"` lists the enabled extensions. Remove a name to disable the extension without
+uninstalling it. Ask never loads disabled extensions.
+`ask remove` deletes the `harnesses` entry only if it hasn't changed since `ask install` wrote it.

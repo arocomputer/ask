@@ -30,7 +30,7 @@ environment variable still supplies a key, Ask reports the remaining access.
 
 Choose **Connect a provider**, then **ChatGPT**. Approve Ask in your browser.
 On the same machine, sign-in finishes when the browser returns to Ask. Your
-account’s models appear as `chatgpt/MODEL`. Requests count toward your Plus
+account's models appear as `chatgpt/MODEL`. Requests count toward your Plus
 or Pro plan. Check [usage](https://chatgpt.com/settings/usage) for limits.
 
 **Over SSH**, the browser returns to `127.0.0.1:1455` on the computer running the
@@ -43,9 +43,9 @@ browser. Ask detects SSH automatically. Choose one way to finish.
   address into the same Ask prompt. Keep this address private. Ask joins wrapped
   lines and explains incomplete or mismatched addresses. This also works on phones
   that show the full address.
-- **Transfer the sign-in.** Follow [OpenAI’s guidance for remote machines](https://developers.openai.com/siwc/token-sharing-open-source/self-hosted-vms).
+- **Transfer the sign-in.** Follow [OpenAI's guidance for remote machines](https://developers.openai.com/siwc/token-sharing-open-source/self-hosted-vms).
   After a local sign-in, transfer only the `chatgpt` entry of `~/.ask/auth.json`
-  over SSH. Leave the server’s `host.json` in place.
+  over SSH. Leave the server's `host.json` in place.
 
 Esc or Ctrl-C cancels sign-in. Ask renews the session automatically. Disconnect
 ChatGPT in settings to end the session with OpenAI before switching accounts.
@@ -58,17 +58,18 @@ the installation and sign-in, then asks which models to use.
 
 ## Custom OpenAI-compatible endpoints
 
-Choose **Connect a provider → Custom OpenAI-compatible endpoint**, then enter a display name,
-base URL, comma-separated model IDs, and an optional API key. Ask tests the first model with a
-small request before saving the endpoint. The URL should be the API base (often ending in `/v1`).
-Ask calls its `/chat/completions` route. In the setup flow, HTTPS is required when sending a key,
-except for localhost, so credentials aren't sent over an unencrypted network. Local endpoints can omit the
-key. Custom models appear as `custom-NAME/MODEL` and can be selected like catalog models.
+Choose **Connect a provider**, then **Custom OpenAI-compatible endpoint**. Enter a display
+name, base URL, comma-separated model IDs and an optional API key. Ask tests the first model
+with a small request before saving the endpoint.
 
-This route requires OpenAI Chat Completions compatibility. It doesn’t handle arbitrary OAuth,
-cloud signing, custom headers or Anthropic Messages endpoints. The model catalog remains useful for discovery,
-but its entries alone don't guarantee an authentication flow. Ask's one-click API-key presets
-are the providers listed below.
+Use the API base URL, which often ends in `/v1`. Ask calls its `/chat/completions` route.
+To protect credentials in transit, setup requires HTTPS when you supply a key, except for
+localhost. Local endpoints can omit the key. Select custom models like catalog models.
+Their names take the form `custom-NAME/MODEL`.
+
+The endpoint must support OpenAI Chat Completions. Ask doesn't support arbitrary OAuth,
+cloud signing, custom headers or Anthropic Messages through this route. You can find other
+providers in the model catalog. Ask offers API key presets for the providers listed below.
 
 ## ask doctor
 
@@ -86,40 +87,42 @@ ok    Worker     background tasks can start
 ok    Git        git 2.47.3
 ```
 
-Each entry is one thing a task needs. Each installed harness gets an entry of its own. Narrow
-terminals stack the details below the name. Anything broken is marked `fail` with how to fix it,
-and `ask doctor` then exits 1. The key check sends one tiny request.
+Each entry checks a task requirement. Ask checks each installed harness separately. On narrow
+terminals, the details appear below the name. If a check fails, `ask doctor` prints `fail` and a
+suggested fix, then exits with status 1. The key check sends one small request.
 
 ## Sandbox
 
-OS confinement for task tools and harnesses is enabled by default. To disable it, add `"sandbox": false` to
-`~/.ask/config.json` (or `$ASK_HOME/config.json`). Omit the field or set it to `true` to enable it.
-This is a config-only boolean, with no mode switcher or per-task override.
+Ask enables OS confinement for task tools and harnesses by default. To disable it, add
+`"sandbox": false` to `~/.ask/config.json` or `$ASK_HOME/config.json`. Omit the field or set it
+to `true` to enable confinement. You can change this boolean only in the config file.
+There's no mode switch or per-task override.
 
 New turns inherit the setting. Interrupted turns retain their recorded choice. Built-in tools
-and the shipped Claude Code/Codex adapters honor it. Extensions receive `Run.sandbox`.
-Existing read/write tool selection remains independent. Disabling confinement does not add
-write tools to built-in read tasks. Without confinement, read-only intent is not OS-enforced.
+and the Claude Code and Codex adapters use it. Extensions receive `Run.sandbox`.
 
-Disabled task processes have normal account-level filesystem and network access. Environment
-credential filtering, cancellation and output limits remain, but accessible credential files
-are no longer protected by OS policy. `ask doctor` reports the disabled setting.
+Disabling confinement leaves the choice of read and write tools unchanged. Built-in read
+tasks still have no write tools, but the OS no longer enforces read-only access. Task
+processes have your account's usual filesystem and network access, including access to any
+credential files you can read. Ask still filters credentials from the environment, supports
+cancellation and limits output. `ask doctor` reports when confinement is off.
 
-`ask.sandbox` is a bundled, short-lived Linux helper executable, not a service or daemon.
-Disabled execution does not require it or bubblewrap, unless Code Mode is on.
+Ask bundles `ask.sandbox` as a short-lived Linux helper. It doesn't run as a service or daemon.
+With confinement off, only Code Mode needs it and bubblewrap.
 
 ## Code Mode
 
-By default a subagent in Ask's own loop calls its tools directly. To have it write JavaScript
-over them instead, add `"codemode": true` to `~/.ask/config.json`. This is a config-only
-boolean, off unless set, with no per-task override. New turns take the setting; a turn
-that was interrupted continues the way it started. Claude Code and Codex are not affected.
+By default a subagent in Ask's own loop calls its tools directly. To let it combine tool
+calls in JavaScript, add `"codemode": true` to `~/.ask/config.json`. This boolean defaults to
+false. You can set it only in the config file, with no per-task override. New turns use the
+setting. Interrupted turns keep their original setting. Code Mode doesn't affect Claude Code
+or Codex.
 [Sessions](sessions.md#code-mode) describes what a script can do. In our tests it took fewer
 turns and tokens on every model tried, and one model reviewed diffs less thoroughly.
 
-The evaluator that runs the scripts is always confined, even with `"sandbox": false`. On Linux
-it needs working bubblewrap, Landlock and the `ask.sandbox` helper; `ask doctor` checks it
-when Code Mode is on.
+Ask always confines the script evaluator, even with `"sandbox": false`. On Linux it needs
+working bubblewrap, Landlock and the `ask.sandbox` helper. When Code Mode is on,
+`ask doctor` checks the evaluator.
 
 ## The files
 
@@ -182,25 +185,25 @@ curated API-key providers in the setup menu.
 | Moonshot AI | [platform.kimi.ai/console/api-keys](https://platform.kimi.ai/console/api-keys) | `sk-` |
 | DeepInfra | [deepinfra.com/dash/api_keys](https://deepinfra.com/dash/api_keys) | |
 
-The catalog contains more providers than this curated list. Catalog presence does not mean Ask
-has verified that provider's key-auth flow. OpenCode's free models only work inside OpenCode, so
-Ask doesn't offer them.
+The catalog lists more providers. A listing doesn't mean Ask has verified how to sign in
+with that provider's API key. OpenCode's free models only work inside OpenCode, so Ask
+doesn't offer them.
 
 A provider may also have `"base_url"` to send its requests somewhere other than the catalog's
 endpoint, such as a proxy.
 
 ## Keys from the environment
 
-You can supply a provider’s key through a variable such as `OPENAI_API_KEY`,
+You can supply a provider's key through a variable such as `OPENAI_API_KEY`,
 `ANTHROPIC_API_KEY` or `OPENROUTER_API_KEY`. The [catalog](models.md#the-catalog)
 lists the supported names. A saved key takes precedence over the variable.
-Ask leaves other programs’ saved sign-ins alone.
+Ask leaves other programs' saved sign-ins alone.
 
 ## Environment
 
 - `ASK_HOME` changes the directory where Ask stores settings, keys and sessions.
 - `ASK_PARENT` identifies the [calling conversation](sessions.md#whose-sessions)
-  when Ask can’t recognize it.
+  when Ask can't recognize it.
 - `NO_COLOR` disables terminal emphasis. Set `CLICOLOR_FORCE` to a value other
   than `0` to force monochrome emphasis in prose.
 - `TERM=dumb` disables styling and interactive prompts.

@@ -36,4 +36,4 @@ The fix loads all 30 prices in one query. You can review the patch and its test
 before bringing them into your branch. If saved carts have the same problem, your
 agent can ask for a follow-up in the same session.
 
-[Run your first request](first.md) to see how the pieces fit together.
+[Run your first request](first.md).
