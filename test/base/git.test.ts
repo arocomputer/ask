@@ -4,7 +4,7 @@ import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { describe, test } from "node:test"
-import { changes, slug, snapshot, worktree } from "../../src/base/git.ts"
+import { changes, hold, release, slug, snapshot, worktree } from "../../src/base/git.ts"
 
 /** A repository with one committed file, a.txt. */
 function repo(): string {
@@ -70,6 +70,15 @@ describe("git", () => {
     const b = worktree(join(dir, "sub"), "fix-it", under)
     assert.deepEqual([a.branch, b.branch], ["ask/fix-it", "ask/fix-it-2"])
     assert.equal(a.dir, join(under, "fix-it", "sub/"))
+  })
+
+  test("releasing a worktree keeps a lock someone else put on it", () => {
+    const dir = repo()
+    const { path } = worktree(dir, "kept", mkdtempSync(join(tmpdir(), "ask-wt-")))
+    execFileSync("git", ["worktree", "lock", "--reason", "mine", path], { cwd: dir })
+    hold(path)
+    release(path)
+    assert.match(execFileSync("git", ["worktree", "list", "--porcelain"], { cwd: dir }).toString(), /^locked mine$/m)
   })
 
   test("creating a worktree does not execute a repository's post-checkout hook", () => {

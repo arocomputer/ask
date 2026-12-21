@@ -23,6 +23,15 @@ rejects any other shape.
 
 ## Unreleased
 
+### Improved
+
+- The agent skill says where a worktree task's edits are and how to bring them back; run
+  `ask install skill` to update it.
+
+### Fixed
+
+- Ask locks a task's worktree while it runs, so cleaning up worktrees can't remove it midway.
+
 ## v0.1.2 · 2026-12-20
 
 Code Mode, faster reads and a tighter sandbox

@@ -561,6 +561,25 @@ describe("cli", { concurrency: 4 }, () => {
     assert.throws(() => readFileSync(join(project, "second.txt")))
   })
 
+  test("a worktree is locked until its turn ends, even when its worker is killed", { timeout: 20_000 }, async () => {
+    const { ask, project, home } = await setup([{ text: "late", delay: 15_000 }])
+    for (const args of [
+      ["init", "-q"],
+      ["add", "."],
+      ["-c", "user.email=t@e.com", "-c", "user.name=T", "commit", "-qm", "start"],
+    ])
+      execFileSync("git", ["-C", project, ...args], { stdio: "ignore" })
+    const { tasks } = await ask({ start: [{ prompt: "Look around", worktree: true }] })
+    const remove = () =>
+      execFileSync("git", ["-C", project, "worktree", "remove", tasks[0].worktree.path], { stdio: "pipe" })
+    assert.throws(remove, /ask task running/)
+    const { pid } = JSON.parse(readFileSync(join(home, "sessions", tasks[0].id, "lock"), "utf8"))
+    process.kill(pid, "SIGKILL")
+    assert.throws(remove, /ask task running/)
+    assert.equal((await ask({ stop: [tasks[0].id] })).tasks[0].state, "stopped")
+    remove()
+  })
+
   test("continue refuses a session whose worktree is gone", async () => {
     const { ask, project } = await setup([{ text: "Done." }])
     for (const args of [
