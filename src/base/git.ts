@@ -3,7 +3,17 @@
 
 import { execFileSync } from "node:child_process"
 import { createHash } from "node:crypto"
-import { closeSync, lstatSync, mkdirSync, openSync, readSync, readlinkSync, realpathSync, rmdirSync } from "node:fs"
+import {
+  closeSync,
+  lstatSync,
+  mkdirSync,
+  openSync,
+  readFileSync,
+  readSync,
+  readlinkSync,
+  realpathSync,
+  rmdirSync,
+} from "node:fs"
 import { join } from "node:path"
 
 /** Runs git and returns its output, or undefined when it fails. */
@@ -163,6 +173,27 @@ export function worktree(dir: string, name: string, under: string): Worktree {
     }
     return { path, branch, dir: prefix ? join(path, prefix) : path }
   }
+}
+
+const reason = "ask task running"
+
+/**
+ * Locks a task's worktree while its turn runs, so Git and cleanup tools refuse to remove it. A
+ * turn that lost its worker stays locked, since it can still be resumed. Someone else's lock stays.
+ */
+export function hold(path: string) {
+  git(path, ["worktree", "lock", "--reason", reason, path])
+}
+
+/** Undoes `hold`, and leaves a lock with any other reason alone. */
+export function release(path: string) {
+  const file = git(path, ["rev-parse", "--path-format=absolute", "--git-path", "locked"])?.trim()
+  try {
+    if (!file || readFileSync(file, "utf8").trim() !== reason) return
+  } catch {
+    return
+  }
+  git(path, ["worktree", "unlock", path])
 }
 
 /** True when a worktree still exists, checked out on its branch. */

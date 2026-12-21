@@ -38,7 +38,7 @@ import {
 import { parent } from "../harnesses/extensions.ts"
 import { support } from "../sandbox/confine.ts"
 import { activity, steps } from "../agent/steps.ts"
-import { present, slug, top, worktree } from "../base/git.ts"
+import { present, release, slug, top, worktree } from "../base/git.ts"
 import { launch } from "./worker.ts"
 
 /** The protocol as `ask -h requests` prints it. */
@@ -498,6 +498,7 @@ async function stop(s: Session): Promise<Session> {
   if (running(t)) {
     Object.assign(t, { state: "stopped", finished: now() })
     delete t.retry
+    if (fresh.worktree) release(fresh.worktree.path)
     unlock(fresh)
   }
   save(fresh)

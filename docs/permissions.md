@@ -31,6 +31,9 @@ in your checkout stay there. Ask creates a branch named `ask/NAME` from the prom
 and checks it out under `~/.ask/worktrees/NAME`. Names can get a numeric suffix.
 The task starts in the corresponding subfolder. Later turns keep that checkout.
 
+Ask locks the checkout with `git worktree lock` while a turn runs, so Git and cleanup tools
+don't remove it. A task whose worker crashed stays locked until you resume or stop it.
+
 Ask refuses checkout filters that run external programs and conditional Git
 configuration includes during creation. Use an existing checkout for those repositories.
 

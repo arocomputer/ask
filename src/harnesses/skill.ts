@@ -30,7 +30,9 @@ array so they run together. Use the default model unless you have a reason to ch
 
 Tasks are read-only unless you set \`"write":true\`. Use it for an authorized fix
 that should land in the current checkout. Use \`"worktree":true\` only when you
-want an isolated checkout; its edits won't appear in the caller's checkout.
+want an isolated checkout. It starts from the current commit, without uncommitted
+edits, and its result names the \`worktree\` path and branch. Its edits are usually
+left uncommitted there: review them, then commit and merge the ones you want.
 
 ## Get results
 
@@ -64,10 +66,11 @@ function targets(): Target[] {
   }))
 }
 
-/** The two shipped rewrite-era texts; upgrading must not replace a user's original backup. */
+/** Every earlier shipped rewrite-era text; upgrading must not replace a user's original backup. */
 const prior = new Set([
   "c266d6502cd164fbc402c01386089fbed9fa69e0eb2d8dd1c286102f8f8a245c",
   "3f87c4aee97816f8a7eea7eb589f8e777ecabc5df4797b4dc6065c32e1e2c830",
+  "2f4bb3aef050917c5971193b4bb305956d9266a4c86bbf02dc0bf912b15b6bf4",
 ])
 const ours = (s: string) => s === text || prior.has(createHash("sha256").update(s).digest("hex"))
 

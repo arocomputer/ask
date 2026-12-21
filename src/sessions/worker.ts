@@ -10,7 +10,7 @@ import { spawn } from "node:child_process"
 import { closeSync, openSync } from "node:fs"
 import { join } from "node:path"
 import { fileURLToPath } from "node:url"
-import { changes, snapshot } from "../base/git.ts"
+import { changes, hold, release, snapshot } from "../base/git.ts"
 import { checkConfig, readJSON, writeJSON, type Config, type Home } from "../base/home.ts"
 import { readModels, resolve } from "./models.ts"
 import { web } from "../agent/search.ts"
@@ -27,12 +27,14 @@ export function launch(s: Session) {
   const script = fileURLToPath(new URL(import.meta.url.endsWith(".ts") ? "../cli.ts" : "../cli.js", import.meta.url))
   const args = script.startsWith("/$bunfs") ? [] : [script]
   const out = openSync(join(s.folder, "log"), "a", 0o600)
+  if (s.worktree) hold(s.worktree.path)
   const child = spawn(process.execPath, [...args, "__worker", s.folder], {
     detached: true,
     stdio: ["ignore", out, out],
   })
   closeSync(out)
   if (!child.pid) {
+    if (s.worktree) release(s.worktree.path)
     unlock(s)
     throw new Error("cannot start the worker")
   }
@@ -111,6 +113,8 @@ async function execute(h: Home, s: Session, signal?: AbortSignal) {
   const finish = () => {
     t.finished = now()
     delete t.retry
+    // Before the outcome shows, so whoever collects it can remove the worktree.
+    if (s.worktree) release(s.worktree.path)
     save(s)
     unlock(s)
   }
