@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "ask protocol, draft 1",
+  "title": "ask protocol, draft 2",
   "description": "One JSON object per line. A caller sends requests; ask sends responses and, on a connection, events. See protocol.md.",
   "oneOf": [
     {
@@ -242,7 +242,6 @@
           "type": "object",
           "required": [
             "path",
-            "base",
             "files"
           ],
           "additionalProperties": false,
@@ -778,6 +777,32 @@
     },
     "event": {
       "oneOf": [
+        {
+          "type": "object",
+          "required": [
+            "event",
+            "task",
+            "seq",
+            "turn"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "event": {
+              "const": "turn"
+            },
+            "task": {
+              "$ref": "#/$defs/name"
+            },
+            "seq": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "turn": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        },
         {
           "type": "object",
           "required": [

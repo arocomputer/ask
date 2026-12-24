@@ -129,7 +129,10 @@ pub fn make(dir: &Path, to: &Path) -> Result<Copied, String> {
     clone.args(["clone", "-q", "--shared", "--no-checkout"]).arg(&top).arg(to);
     output(clone, "git clone")?;
     run(to, &["checkout", "-q", "--detach", &snapshot])?;
-    let inside = to.join(dir.strip_prefix(&top).unwrap_or(Path::new("")));
+    let inside = match dir.strip_prefix(&top) {
+        Ok(below) if !below.as_os_str().is_empty() => to.join(below),
+        _ => to.to_path_buf(),
+    };
     Ok(Copied {
         dir: inside.to_string_lossy().into_owned(),
         root: to_text,

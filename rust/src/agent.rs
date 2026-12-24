@@ -363,7 +363,7 @@ pub(crate) mod tests {
         }
     }
 
-    fn calls(list: &[(&str, Value)]) -> Line {
+    pub(crate) fn calls(list: &[(&str, Value)]) -> Line {
         Line {
             calls: list
                 .iter()
@@ -376,7 +376,7 @@ pub(crate) mod tests {
         }
     }
 
-    fn says(text: &str) -> Line {
+    pub(crate) fn says(text: &str) -> Line {
         Line {
             text: text.into(),
             ..Default::default()

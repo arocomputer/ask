@@ -592,7 +592,7 @@ mod tests {
             };
             assert_eq!(back, value);
         }
-        assert_eq!(seen, (2, 1, 1));
+        assert_eq!(seen, (3, 1, 1));
     }
 
     #[test]

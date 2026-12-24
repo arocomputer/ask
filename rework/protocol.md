@@ -1,6 +1,6 @@
 # The protocol
 
-Draft 1, 2026-12-24. The schema is [protocol.json](protocol.json); this page explains it. Both
+Draft 2, 2026-12-24, as the Rust runtime in `rust/` implements it. The schema is [protocol.json](protocol.json); this page explains it. Both
 prototypes ([provider.ts](provider.ts), [mod.js](mod.js)) had to poll and guess, and what they
 missed is what this adds: a held-open connection, pushed events, usage, names.
 
@@ -21,8 +21,9 @@ A request holds exactly one operation, as today, plus an optional `id`. The resp
 ```json
 {"id": 1, "start": [{"name": "port", "prompt": "Which port does the dev server use?"}]}
 {"id": 1, "tasks": [{"name": "port", "state": "running"}]}
-{"event": "step", "task": "port", "seq": 1, "call": "c1", "tool": "grep", "summary": "port in src", "state": "done"}
-{"event": "done", "task": "port", "seq": 2, "result": {"name": "port", "state": "succeeded", "answer": "7341, src/config.ts:1", "usage": {"input": 4210, "output": 96}}}
+{"event": "turn", "task": "port", "seq": 1, "turn": 1}
+{"event": "step", "task": "port", "seq": 2, "call": "c1", "tool": "grep", "summary": "port in src", "state": "done"}
+{"event": "done", "task": "port", "seq": 3, "result": {"name": "port", "state": "succeeded", "answer": "7341, src/config.ts:1", "usage": {"input": 4210, "output": 96}}}
 ```
 
 ## Requests
@@ -69,7 +70,7 @@ Gone from today: `worktree` (every write task is isolated now) and ids like `k3f
 | `answer` | Succeeded. A string, or the value the schema asked for. |
 | `partial` | The answer was given at the deadline. |
 | `error` | Failed: `{code, message, hint?}`. |
-| `patch` | A write task changed something: `{path, base, files}`. `path` is a file for `git apply`, `base` the commit it was cut from, `files` each path and how it changed. |
+| `patch` | A write task changed something: `{path, base, files}`. `path` is a file for `git apply`, `base` the commit the folder was at (absent outside a repository), `files` each path and how it changed. The patch is against the folder as it was, uncommitted work included. |
 | `usage` | Always once a turn has run: `{input, output, cached?, reasoning?, cost?}`, summed over the task. |
 | `model` | The model that ran, resolved. |
 | `turn` | Which turn of the task this is, from 1. |
@@ -103,6 +104,7 @@ up per task, so a host that reconnects asks for `events` after the last one it s
 
 | Event | Fields | Meaning |
 | --- | --- | --- |
+| `turn` | `turn` | A turn began, or began again after a resume. |
 | `step` | `call`, `tool`, `summary`, `state` (`started`, `done`, `failed`), `input?`, `output?` | A tool call ask ran. `started` then one of the others, same `call`. |
 | `text` | `delta` | Answer text as it streams. |
 | `reasoning` | `delta` | Reasoning text, where the model gives it. |
@@ -110,7 +112,9 @@ up per task, so a host that reconnects asks for `events` after the last one it s
 | `retrying` | `reason`, `attempt` | A provider request is being tried again. |
 | `done` | `result` | The turn ended. `result` is the task as `collect` would report it. |
 
-`text` and `reasoning` are not kept in the log; a replay has the steps and the `done`.
+`turn`, `step`, `retrying` and `done` are logged and each takes the next `seq`. `text`, `reasoning`
+and `tool` are not: they carry the `seq` of the logged event before them, and a replay leaves
+them out.
 
 ## Host tools
 
