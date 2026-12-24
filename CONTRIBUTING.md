@@ -1,6 +1,6 @@
 # Contributing
 
-Run `./x setup` once, then `./x check` before a pull request. [Development](docs/development.md)
+Run `./x setup` once, then `./x check` before a pull request. [Development](docs/contributing/development.md)
 lists what you need and explains CI and releases. Use [the source map](src/README.md) to find
 the code and [AGENTS.md](AGENTS.md) for the conventions.
 

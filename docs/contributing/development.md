@@ -16,7 +16,7 @@ keep a development build away from your own sessions.
 The tests use a fake provider and never call a network or a real model. `./x test` ignores your
 global Git configuration, so test repositories don't pick up your filters or hooks.
 
-[The source map](../src/README.md) lists the modules and their import rules.
+[The source map](../../src/README.md) lists the modules and their import rules.
 See [the sandbox](sandbox.md) and [terminal design](terminal.md) for design details.
 
 ## CI

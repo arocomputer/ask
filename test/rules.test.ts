@@ -87,4 +87,25 @@ describe("rules", () => {
     const silent = files.filter(({ text }) => !text.replace(/^#!.*\n/, "").startsWith("//")).map((f) => f.name)
     assert.deepEqual(silent, [])
   })
+
+  test("every skill names its folder and explicit-only skills tell Codex", () => {
+    const listed = execFileSync("git", ["ls-files", "-co", "--exclude-standard", ".agents/skills"], {
+      cwd: root,
+      encoding: "utf8",
+    })
+      .split("\n")
+      .filter((file) => /^\.agents\/skills\/[^/]+\/SKILL\.md$/.test(file) && existsSync(join(root, file)))
+    for (const file of listed) {
+      const text = readFileSync(join(root, file), "utf8")
+      const folder = file.split("/")[2]
+      const name = /^name: (.+)$/m.exec(text)?.[1]
+      assert.equal(name, folder, `${file} name must match its folder`)
+      assert.match(text, /^description: .+$/m, `${file} needs a description`)
+      if (/^disable-model-invocation: true$/m.test(text)) {
+        const policy = join(root, dirname(file), "agents/openai.yaml")
+        assert.ok(existsSync(policy), `${file} needs agents/openai.yaml`)
+        assert.match(readFileSync(policy, "utf8"), /allow_implicit_invocation: false/)
+      }
+    }
+  })
 })
