@@ -240,7 +240,9 @@ pub struct Changed {
 #[serde(deny_unknown_fields)]
 pub struct Patch {
     pub path: String,
-    pub base: String,
+    /// Absent when the folder is not a repository.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub base: Option<String>,
     pub files: Vec<Changed>,
 }
 
@@ -364,6 +366,10 @@ pub struct Event {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "event", rename_all = "lowercase")]
 pub enum Kind {
+    /// A turn began. Logged, so the events after it have a `seq` to follow.
+    Turn {
+        turn: u32,
+    },
     /// A tool call ask ran: `started`, then `done` or `failed` with the same `call`.
     Step(Step),
     Text {
@@ -400,9 +406,7 @@ fn seconds(value: f64, what: &str) -> Result<(), Error> {
     if value.is_finite() && (0.0..=LONGEST).contains(&value) {
         return Ok(());
     }
-    Err(Error::invalid(format!(
-        "{what} is a number of seconds, {LONGEST} at most"
-    )))
+    Err(Error::invalid(format!("{what} is a number of seconds, {LONGEST} at most")))
 }
 
 fn name(value: &str, what: &str) -> Result<(), Error> {
@@ -421,10 +425,7 @@ const TURN: [&str; 7] = ["model", "effort", "write", "schema", "deadline", "time
 /// and a flattened struct lets unknown fields through.
 fn only(value: &Value, own: &[&str], what: &str) -> Result<(), Error> {
     let Some(map) = value.as_object() else { return Ok(()) };
-    match map
-        .keys()
-        .find(|k| !own.contains(&k.as_str()) && !TURN.contains(&k.as_str()))
-    {
+    match map.keys().find(|k| !own.contains(&k.as_str()) && !TURN.contains(&k.as_str())) {
         None => Ok(()),
         Some(key) => Err(Error {
             hint: Some(format!("it takes {}, {}", own.join(", "), TURN.join(", "))),
@@ -496,10 +497,7 @@ impl Request {
         }
         match &op {
             Op::Hello(h) if h.protocol != VERSION => {
-                return Err(Error::invalid(format!(
-                    "this ask speaks protocol {VERSION}, not {}",
-                    h.protocol
-                )));
+                return Err(Error::invalid(format!("this ask speaks protocol {VERSION}, not {}", h.protocol)));
             }
             Op::Start(tasks) => {
                 if tasks.is_empty() {
@@ -599,9 +597,7 @@ mod tests {
 
     #[test]
     fn a_request_holds_exactly_one_operation() {
-        assert!(
-            refused(r#"{"start": [{"prompt": "x"}], "stop": ["a"]}"#).starts_with("a request holds exactly one of")
-        );
+        assert!(refused(r#"{"start": [{"prompt": "x"}], "stop": ["a"]}"#).starts_with("a request holds exactly one of"));
         assert!(refused(r#"{"id": 1}"#).starts_with("a request holds exactly one of"));
         assert_eq!(refused(r#"{"strat": []}"#), "unknown operation strat");
         assert_eq!(refused("[]"), "a request is one JSON object");
@@ -628,10 +624,7 @@ mod tests {
         }
         assert!(refused(r#"{"start": [{"prompt": "x", "deadline": -5}]}"#).starts_with("start[0].deadline"));
         assert_eq!(refused(r#"{"show": "a", "wait": 5}"#), "show takes no wait");
-        assert_eq!(
-            Request::parse(r#"{"collect": ["a"], "wait": 30}"#).unwrap().wait,
-            Some(30.0)
-        );
+        assert_eq!(Request::parse(r#"{"collect": ["a"], "wait": 30}"#).unwrap().wait, Some(30.0));
     }
 
     #[test]

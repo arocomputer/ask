@@ -1,0 +1,738 @@
+//! The task layer: the part of ask that hosts embed. It owns every task of every conversation,
+//! runs their turns in the background, pushes what happens to the connections that are
+//! listening, and answers the protocol's requests. One runtime serves a user; `server.rs` puts
+//! it behind a socket.
+//!
+//! A task's truth is its log (store.rs). What is kept in memory here is rebuilt from the logs at
+//! startup, and a turn the last runtime left unfinished is started again a bounded number of
+//! times, picking up from its transcript.
+
+use crate::{
+    agent::{self, Finish, Host, Job},
+    fence::Fence,
+    model::{Boxed, Call, Message, Model, Spec},
+    prompt,
+    protocol::{self, Code, Error, Event, HostTool, Id, Kind, Op, Outcome, Progress, Request, Response, State, Step, Welcome},
+    roles,
+    stop::Stop,
+    store::{self, Copied, Home, Log, Pinned, Record},
+    tools, workspace,
+};
+use std::{
+    collections::HashMap,
+    path::{Path, PathBuf},
+    sync::{
+        Arc, Mutex,
+        atomic::{AtomicU64, Ordering},
+    },
+    time::Duration,
+};
+use tokio::sync::{Notify, mpsc, oneshot};
+
+/// Finds the model a name stands for, or says why there is none.
+pub type Resolve = Arc<dyn Fn(&str) -> Result<Arc<dyn Model>, String> + Send + Sync>;
+
+pub struct Settings {
+    pub home: Home,
+    pub resolve: Resolve,
+    /// The model of a task that names none.
+    pub model: Option<String>,
+    /// How long to wait before the first retry of a provider request.
+    pub backoff: Duration,
+    /// Seconds a turn may take when it sets neither a timeout nor a deadline.
+    pub timeout: f64,
+}
+
+/// How often the runtime restarts a turn it found unfinished before calling it lost.
+const RESTARTS: u32 = 3;
+/// How long `collect` waits when the request doesn't say.
+const WAIT: f64 = 600.0;
+
+#[derive(Clone)]
+pub struct Runtime(Arc<Inner>);
+
+struct Inner {
+    settings: Settings,
+    tasks: Mutex<HashMap<(String, String), Arc<Task>>>,
+    links: Mutex<HashMap<u64, Link>>,
+    next: AtomicU64,
+    /// Woken whenever a turn ends.
+    ended: Notify,
+}
+
+/// One connection, as the runtime sees it.
+struct Link {
+    dir: PathBuf,
+    conversation: String,
+    /// It sent `hello`, so it is sent events.
+    listening: bool,
+    tools: Vec<HostTool>,
+    out: mpsc::UnboundedSender<String>,
+}
+
+struct Task {
+    name: String,
+    conversation: String,
+    dir: PathBuf,
+    folder: PathBuf,
+    created: u64,
+    log: Log,
+    live: Mutex<Live>,
+}
+
+/// What a task's log adds up to.
+#[derive(Default)]
+struct Live {
+    pinned: Option<Pinned>,
+    copied: Option<Copied>,
+    messages: Vec<Message>,
+    /// Every logged event, for replay and `show`.
+    events: Vec<Event>,
+    seq: u64,
+    queued: Vec<String>,
+    /// How the latest turn ended; `None` while it runs.
+    finish: Option<Outcome>,
+    running: bool,
+    stop: Stop,
+    /// Restarts by the runtime since the turn began or the caller last resumed it.
+    restarts: u32,
+    /// Milliseconds since 1970 that the turn's deadline and timeout count from.
+    since: u64,
+    /// Host tool calls waiting for their `result`, with the link each was sent to.
+    waiting: HashMap<String, (u64, oneshot::Sender<Result<String, String>>)>,
+}
+
+/// A connection's handle on the runtime. Dropping it closes the connection.
+pub struct Connection {
+    runtime: Runtime,
+    id: u64,
+}
+
+fn refuse(code: Code, message: impl Into<String>, hint: Option<String>) -> Error {
+    Error { code, message: message.into(), hint }
+}
+
+fn replied(tasks: Vec<Outcome>) -> Response {
+    Response { tasks: Some(tasks), ..Default::default() }
+}
+
+/// The steps of a task's latest turn, each call once with how it ended.
+fn steps(events: &[Event], running: bool) -> Vec<Step> {
+    let from = events.iter().rposition(|e| matches!(e.kind, Kind::Turn { .. })).unwrap_or(0);
+    let mut steps: Vec<Step> = Vec::new();
+    for event in &events[from..] {
+        let Kind::Step(step) = &event.kind else { continue };
+        match steps.iter_mut().find(|s| s.call == step.call) {
+            Some(known) => {
+                known.state = step.state;
+                known.output = step.output.clone();
+            }
+            None => steps.push(step.clone()),
+        }
+    }
+    for step in &mut steps {
+        if step.state == Progress::Started && !running {
+            step.state = Progress::Unknown;
+        }
+    }
+    steps
+}
+
+impl Task {
+    /// The task as a caller is told about it.
+    fn outcome(&self, detail: bool) -> Outcome {
+        let live = self.live.lock().unwrap();
+        let mut outcome = match (&live.finish, live.running) {
+            (Some(finish), false) => finish.clone(),
+            _ => {
+                let recent = live.events.iter().rev().take_while(|e| !matches!(e.kind, Kind::Turn { .. }));
+                let mut latest = recent.filter_map(|e| match &e.kind {
+                    Kind::Step(step) => Some((format!("{} {}", step.tool, step.summary).trim().to_string(), None)),
+                    Kind::Retrying { reason, .. } => Some((String::new(), Some(reason.clone()))),
+                    _ => None,
+                });
+                let (activity, retrying) = latest.next().unwrap_or_default();
+                Outcome {
+                    name: self.name.clone(),
+                    state: State::Running,
+                    activity: Some(activity).filter(|a| !a.is_empty()),
+                    retrying,
+                    usage: store::usage(&live.messages),
+                    model: live.pinned.as_ref().map(|p| p.model.clone()),
+                    turn: live.pinned.as_ref().map(|p| p.turn),
+                    ..blank(&self.name)
+                }
+            }
+        };
+        if detail {
+            outcome.steps = Some(steps(&live.events, live.running));
+        }
+        outcome
+    }
+
+    fn running(&self) -> bool {
+        self.live.lock().unwrap().running
+    }
+}
+
+fn blank(name: &str) -> Outcome {
+    Outcome {
+        name: name.to_string(),
+        state: State::Failed,
+        answer: None,
+        partial: None,
+        error: None,
+        patch: None,
+        usage: None,
+        model: None,
+        turn: None,
+        activity: None,
+        retrying: None,
+        task: None,
+        steps: None,
+    }
+}
+
+/// The loop's view of its task: everything it reports is logged, then pushed.
+struct Bridge {
+    runtime: Runtime,
+    task: Arc<Task>,
+}
+
+impl Host for Bridge {
+    fn message(&self, message: Message) {
+        // A result is on disk before the next call starts, so a crash can't lose a write.
+        let durable = matches!(message, Message::Tool { .. });
+        self.task.log.append(&Record::Message { message: message.clone() }, durable);
+        self.task.live.lock().unwrap().messages.push(message);
+    }
+
+    fn event(&self, kind: Kind) {
+        self.runtime.emit(&self.task, kind);
+    }
+
+    fn queued(&self) -> Vec<String> {
+        let taken = std::mem::take(&mut self.task.live.lock().unwrap().queued);
+        if !taken.is_empty() {
+            self.task.log.append(&Record::Taken, false);
+        }
+        taken
+    }
+
+    fn call<'a>(&'a self, call: &'a Call) -> Boxed<'a, Result<String, String>> {
+        Box::pin(async move {
+            let id = format!("{}:{}", self.task.name, call.id);
+            let (answer, waiting) = oneshot::channel();
+            {
+                let links = self.runtime.0.links.lock().unwrap();
+                let host = links.iter().find(|(_, l)| l.listening && l.conversation == self.task.conversation && l.tools.iter().any(|t| t.name == call.name));
+                let Some((link, _)) = host else { return Err(format!("no connected host runs {}", call.name)) };
+                self.task.live.lock().unwrap().waiting.insert(id.clone(), (*link, answer));
+            }
+            self.runtime.emit(&self.task, Kind::Tool { call: id, name: call.name.clone(), input: call.input.clone() });
+            waiting.await.unwrap_or_else(|_| Err(format!("the host that runs {} went away", call.name)))
+        })
+    }
+}
+
+impl Runtime {
+    /// Reads every task back from `settings.home` and restarts the turns left unfinished. Call
+    /// it inside a Tokio runtime.
+    pub fn open(settings: Settings) -> Result<Runtime, String> {
+        Home::private(&settings.home.tasks())?;
+        let runtime = Runtime(Arc::new(Inner { settings, tasks: Mutex::default(), links: Mutex::default(), next: AtomicU64::new(1), ended: Notify::new() }));
+        let folders = std::fs::read_dir(runtime.0.settings.home.tasks()).map_err(|e| e.to_string())?;
+        for conversation in folders.flatten() {
+            for folder in std::fs::read_dir(conversation.path()).into_iter().flatten().flatten() {
+                match runtime.restore(&folder.path()) {
+                    Ok(()) => {}
+                    Err(why) => eprintln!("ask: left a task alone: {why}"),
+                }
+            }
+        }
+        Ok(runtime)
+    }
+
+    fn restore(&self, folder: &Path) -> Result<(), String> {
+        let records = store::load(folder)?;
+        let Some(Record::Created { name, conversation, dir, at }) = records.first().cloned() else {
+            return Err(format!("{} doesn't start with a task", folder.display()));
+        };
+        let mut live = Live::default();
+        for record in records {
+            match record {
+                Record::Created { .. } => {}
+                Record::Turn { pinned } => {
+                    (live.since, live.restarts, live.finish, live.running) = (pinned.at, 0, None, true);
+                    live.pinned = Some(pinned);
+                }
+                Record::Copied { copied } => live.copied = Some(copied),
+                Record::Message { message } => live.messages.push(message),
+                Record::Event { event } => {
+                    live.seq = event.seq;
+                    if let Kind::Done { result } = &event.kind {
+                        (live.finish, live.running) = (Some((**result).clone()), false);
+                    }
+                    live.events.push(event);
+                }
+                Record::Queued { prompt } => live.queued.push(prompt),
+                Record::Taken => live.queued.clear(),
+                Record::Resumed { asked: true, at } => (live.since, live.restarts, live.finish, live.running) = (at, 0, None, true),
+                Record::Resumed { asked: false, .. } => live.restarts += 1,
+            }
+        }
+        let (unfinished, restarts) = (live.running, live.restarts);
+        let task = Arc::new(Task { name, conversation, dir: dir.into(), folder: folder.to_path_buf(), created: at, log: Log::open(folder)?, live: Mutex::new(live) });
+        self.0.tasks.lock().unwrap().insert((task.conversation.clone(), task.name.clone()), task.clone());
+        if unfinished && restarts < RESTARTS {
+            task.log.append(&Record::Resumed { asked: false, at: store::now() }, true);
+            task.live.lock().unwrap().restarts += 1;
+            self.drive(task);
+        } else if unfinished {
+            let hint = Some("resume it to try again from where it stopped".to_string());
+            self.finish(&task, Outcome { error: Some(refuse(Code::Lost, "the runtime stopped mid-turn too many times", hint)), ..blank(&task.name) });
+        }
+        Ok(())
+    }
+
+    /// Opens a connection whose tasks work in `dir` and belong to `conversation` unless its
+    /// `hello` or a task says otherwise. Everything for the connection arrives on the receiver,
+    /// one JSON line each.
+    pub fn connect(&self, dir: PathBuf, conversation: String) -> (Connection, mpsc::UnboundedReceiver<String>) {
+        let (out, lines) = mpsc::unbounded_channel();
+        let id = self.0.next.fetch_add(1, Ordering::Relaxed);
+        self.0.links.lock().unwrap().insert(id, Link { dir, conversation, listening: false, tools: Vec::new(), out });
+        (Connection { runtime: self.clone(), id }, lines)
+    }
+
+    /// Nothing is connected and nothing runs, so the process may exit.
+    pub fn idle(&self) -> bool {
+        self.0.links.lock().unwrap().is_empty() && !self.0.tasks.lock().unwrap().values().any(|t| t.running())
+    }
+
+    fn find(&self, conversation: &str, name: &str) -> Result<Arc<Task>, Error> {
+        let found = self.0.tasks.lock().unwrap().get(&(conversation.to_string(), name.to_string())).cloned();
+        found.ok_or_else(|| refuse(Code::UnknownTask, format!("no task called {name} in this conversation"), Some("list shows the tasks there are".into())))
+    }
+
+    /// Logs an event if it is one a replay needs, then pushes it to the listening connections.
+    fn emit(&self, task: &Arc<Task>, kind: Kind) {
+        let event = {
+            let mut live = task.live.lock().unwrap();
+            let logged = matches!(kind, Kind::Turn { .. } | Kind::Step(_) | Kind::Retrying { .. } | Kind::Done { .. });
+            if logged {
+                live.seq += 1;
+            }
+            let event = Event { task: task.name.clone(), seq: live.seq.max(1), kind };
+            if logged {
+                task.log.append(&Record::Event { event: event.clone() }, matches!(event.kind, Kind::Done { .. }));
+                live.events.push(event.clone());
+            }
+            event
+        };
+        let line = serde_json::to_string(&event).unwrap_or_default();
+        for link in self.0.links.lock().unwrap().values().filter(|l| l.listening && l.conversation == task.conversation) {
+            let _ = link.out.send(line.clone());
+        }
+    }
+
+    /// Ends the task's turn with `outcome`.
+    fn finish(&self, task: &Arc<Task>, outcome: Outcome) {
+        {
+            let mut live = task.live.lock().unwrap();
+            (live.running, live.finish) = (false, Some(outcome.clone()));
+            live.waiting.clear();
+        }
+        self.emit(task, Kind::Done { result: Box::new(outcome) });
+        self.0.ended.notify_waiters();
+    }
+
+    /// Starts a new turn of `task` in the background.
+    fn begin(&self, task: &Arc<Task>, mut pinned: Pinned) {
+        {
+            let mut live = task.live.lock().unwrap();
+            pinned.turn = live.pinned.as_ref().map_or(0, |p| p.turn) + 1;
+            pinned.at = store::now();
+            (live.since, live.restarts, live.finish, live.running, live.stop) = (pinned.at, 0, None, true, Stop::default());
+            task.log.append(&Record::Turn { pinned: pinned.clone() }, false);
+            let message = Message::User { text: pinned.prompt.clone() };
+            task.log.append(&Record::Message { message: message.clone() }, true);
+            live.messages.push(message);
+            live.pinned = Some(pinned);
+        }
+        self.drive(task.clone());
+    }
+
+    /// Runs the task's current turn to its end, from wherever its transcript stands.
+    fn drive(&self, task: Arc<Task>) {
+        let runtime = self.clone();
+        tokio::spawn(async move {
+            let (pinned, since) = {
+                let live = task.live.lock().unwrap();
+                (live.pinned.clone().expect("a running task has a turn"), live.since)
+            };
+            runtime.emit(&task, Kind::Turn { turn: pinned.turn });
+            let scratch = task.folder.join(format!("scratch-{}", pinned.turn));
+            let (finish, patch) = match runtime.turn(&task, &pinned, since, &scratch).await {
+                Ok(done) => done,
+                Err(error) => (Finish { state: State::Failed, answer: None, partial: false, error: Some(error) }, Ok(None)),
+            };
+            let _ = std::fs::remove_dir_all(&scratch);
+            let mut outcome = Outcome {
+                state: finish.state,
+                answer: finish.answer,
+                partial: finish.partial.then_some(true),
+                error: finish.error,
+                usage: store::usage(&task.live.lock().unwrap().messages),
+                model: Some(pinned.model.clone()),
+                turn: Some(pinned.turn),
+                ..blank(&task.name)
+            };
+            match patch {
+                Ok(patch) => outcome.patch = patch,
+                Err(why) if outcome.error.is_none() => {
+                    outcome.state = State::Failed;
+                    outcome.error = Some(refuse(Code::Internal, format!("the turn ended but its patch could not be made: {why}"), None));
+                }
+                Err(_) => {}
+            }
+            runtime.finish(&task, outcome);
+        });
+    }
+
+    async fn turn(&self, task: &Arc<Task>, pinned: &Pinned, since: u64, scratch: &Path) -> Result<(Finish, Result<Option<protocol::Patch>, String>), Error> {
+        let settings = &self.0.settings;
+        let model = (settings.resolve)(&pinned.model).map_err(|why| refuse(Code::UnknownModel, why, None))?;
+        let mut copied = task.live.lock().unwrap().copied.clone();
+        if pinned.write && copied.is_none() {
+            let (dir, to) = (task.dir.clone(), task.folder.join("copy"));
+            let made = tokio::task::spawn_blocking(move || workspace::make(&dir, &to)).await.map_err(|e| e.to_string()).and_then(|made| made);
+            let made = made.map_err(|why| refuse(Code::Invalid, format!("the task's folder could not be copied: {why}"), None))?;
+            task.log.append(&Record::Copied { copied: made.clone() }, true);
+            task.live.lock().unwrap().copied = Some(made.clone());
+            copied = Some(made);
+        }
+        // A read-only follow-up to a write task still works in the copy, where the changes are.
+        let dir = copied.as_ref().map_or(task.dir.clone(), |c| PathBuf::from(&c.dir));
+        Home::private(scratch).map_err(|why| refuse(Code::Internal, why, None))?;
+        let stop = task.live.lock().unwrap().stop.clone();
+        let hosted: Vec<Spec> = {
+            let links = self.0.links.lock().unwrap();
+            let tools = links.values().filter(|l| l.listening && l.conversation == task.conversation).flat_map(|l| l.tools.iter());
+            tools.map(|t| Spec { name: t.name.clone(), description: t.description.clone(), input: t.input.clone().into() }).collect()
+        };
+        let shape = prompt::Shape { write: pinned.write, commands: pinned.write && Fence::find().is_ok(), schema: pinned.schema.is_some(), role: pinned.role.as_deref() };
+        let after = |seconds: f64| {
+            let left = (since as f64 + seconds * 1000.0 - store::now() as f64).max(0.0);
+            tokio::time::Instant::now() + Duration::from_millis(left as u64)
+        };
+        let job = Job {
+            model,
+            // What the provider calls it: `openai/gpt-5` is `gpt-5` there.
+            name: pinned.model.split_once('/').map_or(pinned.model.clone(), |(_, name)| name.to_string()),
+            effort: pinned.effort.clone(),
+            system: prompt::system(&dir, shape),
+            context: tools::Context { dir, write: pinned.write, scratch: scratch.to_path_buf(), stop },
+            allowed: pinned.tools.clone(),
+            hosted,
+            schema: pinned.schema.clone().map(Into::into),
+            deadline: pinned.deadline.map(after),
+            timeout: after(pinned.timeout),
+            backoff: settings.backoff,
+        };
+        let messages = task.live.lock().unwrap().messages.clone();
+        let finish = agent::run(&job, messages, &Bridge { runtime: self.clone(), task: task.clone() }).await;
+        let patch = match &copied {
+            Some(copied) => workspace::patch(copied, scratch, &task.folder.join("patch")).await,
+            None => Ok(None),
+        };
+        Ok((finish, patch))
+    }
+
+    /// Waits until one of `tasks` is no longer running, or `seconds` pass.
+    async fn settle(&self, tasks: &[Arc<Task>], seconds: f64, all: bool) {
+        let until = tokio::time::Instant::now() + Duration::from_secs_f64(seconds);
+        loop {
+            let ended = self.0.ended.notified();
+            tokio::pin!(ended);
+            ended.as_mut().enable();
+            let still = tasks.iter().filter(|t| t.running()).count();
+            if still == 0 || (!all && still < tasks.len()) {
+                return;
+            }
+            tokio::select! {
+                _ = ended => {}
+                _ = tokio::time::sleep_until(until) => return,
+            }
+        }
+    }
+}
+
+impl Drop for Connection {
+    fn drop(&mut self) {
+        self.runtime.0.links.lock().unwrap().remove(&self.id);
+        // A host tool call this connection was asked to run will never be answered.
+        for task in self.runtime.0.tasks.lock().unwrap().values() {
+            task.live.lock().unwrap().waiting.retain(|_, (link, _)| *link != self.id);
+        }
+    }
+}
+
+/// Names for tasks that weren't given one.
+const WORDS: ([&str; 12], [&str; 12]) = (
+    ["amber", "brisk", "calm", "deft", "eager", "fair", "glad", "keen", "lucid", "mild", "neat", "quick"],
+    ["ash", "bay", "cove", "dune", "elm", "fern", "glen", "heron", "isle", "lark", "moss", "reed"],
+);
+
+impl Connection {
+    /// Answers one request line. The response goes out on the connection's channel, as events do.
+    pub async fn handle(&self, line: &str) {
+        let (id, result) = match Request::parse(line) {
+            Ok(request) => (request.id.clone(), self.answer(request).await),
+            Err(error) => {
+                let id = serde_json::from_str::<serde_json::Value>(line).ok().and_then(|v| serde_json::from_value::<Id>(v.get("id")?.clone()).ok());
+                (id, Err(error))
+            }
+        };
+        let mut response = result.unwrap_or_else(|error| Response { error: Some(error), ..Default::default() });
+        response.id = id;
+        self.send(serde_json::to_string(&response).unwrap_or_default());
+    }
+
+    fn send(&self, line: String) {
+        if let Some(link) = self.runtime.0.links.lock().unwrap().get(&self.id) {
+            let _ = link.out.send(line);
+        }
+    }
+
+    fn place(&self) -> (PathBuf, String) {
+        let links = self.runtime.0.links.lock().unwrap();
+        let link = &links[&self.id];
+        (link.dir.clone(), link.conversation.clone())
+    }
+
+    fn named(&self, names: &[String]) -> Result<Vec<Arc<Task>>, Error> {
+        let (_, conversation) = self.place();
+        names.iter().map(|name| self.runtime.find(&conversation, name)).collect()
+    }
+
+    async fn answer(&self, request: Request) -> Result<Response, Error> {
+        let runtime = &self.runtime;
+        let (dir, conversation) = self.place();
+        match request.op {
+            Op::Hello(hello) => {
+                let mut links = runtime.0.links.lock().unwrap();
+                let link = links.get_mut(&self.id).expect("an open connection");
+                (link.listening, link.tools) = (true, hello.tools);
+                if let Some(conversation) = hello.conversation {
+                    link.conversation = conversation;
+                }
+                Ok(Response { hello: Some(Welcome { protocol: protocol::VERSION, version: env!("CARGO_PKG_VERSION").into() }), ..Default::default() })
+            }
+            Op::Start(asked) => {
+                let tasks = self.start(asked, &dir, &conversation)?;
+                if let Some(seconds) = request.wait {
+                    runtime.settle(&tasks, seconds, false).await;
+                }
+                Ok(replied(tasks.iter().map(|t| t.outcome(false)).collect()))
+            }
+            Op::Send(send) => {
+                let task = runtime.find(&conversation, &send.to)?;
+                self.follow(&task, send)?;
+                if let Some(seconds) = request.wait {
+                    runtime.settle(std::slice::from_ref(&task), seconds, false).await;
+                }
+                Ok(replied(vec![task.outcome(false)]))
+            }
+            Op::Resume(name) => {
+                let task = runtime.find(&conversation, &name)?;
+                {
+                    let mut live = task.live.lock().unwrap();
+                    if live.running {
+                        return Err(refuse(Code::Busy, format!("{name} is running"), Some("collect it, or stop it first".into())));
+                    }
+                    if live.finish.as_ref().is_some_and(|f| f.state == State::Succeeded) {
+                        return Err(refuse(Code::Invalid, format!("{name} succeeded, so there is nothing to resume"), Some("send it a follow-up instead".into())));
+                    }
+                    let at = store::now();
+                    task.log.append(&Record::Resumed { asked: true, at }, true);
+                    (live.since, live.restarts, live.finish, live.running, live.stop) = (at, 0, None, true, Stop::default());
+                }
+                runtime.drive(task.clone());
+                if let Some(seconds) = request.wait {
+                    runtime.settle(std::slice::from_ref(&task), seconds, false).await;
+                }
+                Ok(replied(vec![task.outcome(false)]))
+            }
+            Op::Stop(names) => {
+                let tasks = self.named(&names)?;
+                for task in &tasks {
+                    task.live.lock().unwrap().stop.set();
+                }
+                // A stop takes effect at once; the wait is only for each turn to write its ending.
+                runtime.settle(&tasks, 10.0, true).await;
+                Ok(replied(tasks.iter().map(|t| t.outcome(false)).collect()))
+            }
+            Op::Collect(names) => {
+                let tasks = self.named(&names)?;
+                runtime.settle(&tasks, request.wait.unwrap_or(WAIT), false).await;
+                Ok(replied(tasks.iter().map(|t| t.outcome(false)).collect()))
+            }
+            Op::Show(name) => Ok(replied(vec![runtime.find(&conversation, &name)?.outcome(true)])),
+            Op::List(list) => {
+                let mut tasks: Vec<Arc<Task>> = runtime.0.tasks.lock().unwrap().values().filter(|t| list.all == Some(true) || t.conversation == conversation).cloned().collect();
+                tasks.sort_by(|a, b| b.created.cmp(&a.created).then(a.name.cmp(&b.name)));
+                let line = |task: &Arc<Task>| {
+                    let live = task.live.lock().unwrap();
+                    live.messages.iter().find_map(|m| if let Message::User { text } = m { text.lines().next().map(String::from) } else { None })
+                };
+                Ok(replied(tasks.iter().take(50).map(|t| Outcome { task: line(t), ..t.outcome(false) }).collect()))
+            }
+            Op::Roles(_) => Ok(Response { roles: Some(roles::roles(&dir)), ..Default::default() }),
+            Op::Events(replay) => {
+                if !runtime.0.links.lock().unwrap()[&self.id].listening {
+                    return Err(refuse(Code::Invalid, "events needs a connection that said hello", None));
+                }
+                let tasks: Vec<Arc<Task>> = runtime.0.tasks.lock().unwrap().values().filter(|t| t.conversation == conversation).cloned().collect();
+                for task in tasks {
+                    let live = task.live.lock().unwrap();
+                    // A task the caller names is replayed from where it left off; one it doesn't
+                    // know of, only if it is running now.
+                    let after = match replay.after.get(&task.name).and_then(serde_json::Value::as_u64) {
+                        Some(seen) => seen,
+                        None if live.running => 0,
+                        None => continue,
+                    };
+                    for event in live.events.iter().filter(|e| e.seq > after) {
+                        self.send(serde_json::to_string(event).unwrap_or_default());
+                    }
+                }
+                Ok(Response { ok: Some(true), ..Default::default() })
+            }
+            Op::Result(result) => {
+                let tasks: Vec<Arc<Task>> = runtime.0.tasks.lock().unwrap().values().filter(|t| t.conversation == conversation).cloned().collect();
+                let waiting = tasks.iter().find_map(|t| t.live.lock().unwrap().waiting.remove(&result.call));
+                let Some((_, answer)) = waiting else {
+                    return Err(refuse(Code::Invalid, format!("no call {} is waiting for a result", result.call), None));
+                };
+                let text = |value: serde_json::Value| value.as_str().map(String::from).unwrap_or_else(|| value.to_string());
+                let _ = answer.send(match (result.output, result.error) {
+                    (Some(output), _) => Ok(text(output)),
+                    (None, error) => Err(error.unwrap_or_default()),
+                });
+                Ok(Response { ok: Some(true), ..Default::default() })
+            }
+        }
+    }
+
+    /// Checks a whole batch, then starts it: nothing runs if anything in it is wrong.
+    fn start(&self, asked: Vec<protocol::Task>, dir: &Path, conversation: &str) -> Result<Vec<Arc<Task>>, Error> {
+        let runtime = &self.runtime;
+        let settings = &runtime.0.settings;
+        let mut plans: Vec<Result<Arc<Task>, (String, PathBuf, Pinned)>> = Vec::new();
+        let mut names: Vec<String> = Vec::new();
+        for (i, task) in asked.into_iter().enumerate() {
+            let here = format!("start[{i}]");
+            if let Some(name) = &task.name {
+                if names.contains(name) {
+                    return Err(refuse(Code::Invalid, format!("{here}.name repeats {name}"), None));
+                }
+                names.push(name.clone());
+                // A name already in use is that task: a retried request starts nothing twice.
+                if let Ok(known) = runtime.find(conversation, name) {
+                    plans.push(Ok(known));
+                    continue;
+                }
+            }
+            let folder = task.dir.as_ref().map_or(dir.to_path_buf(), |d| dir.join(d));
+            let folder = folder.canonicalize().ok().filter(|f| f.is_dir()).ok_or_else(|| refuse(Code::Invalid, format!("{here}.dir is not a folder: {}", folder.display()), None))?;
+            let role = match &task.role {
+                None => None,
+                Some(wanted) => {
+                    let known = roles::roles(&folder);
+                    let names: Vec<&str> = known.iter().map(|r| r.name.as_str()).collect();
+                    let hint = if names.is_empty() { "no roles were found for that folder".to_string() } else { format!("the roles are {}", names.join(", ")) };
+                    Some(known.iter().find(|r| r.name == *wanted).cloned().ok_or_else(|| refuse(Code::UnknownModel, format!("{here}.role names no role: {wanted}"), Some(hint)))?)
+                }
+            };
+            let role = role.as_ref();
+            let model = task.turn.model.or(role.and_then(|r| r.model.clone())).or(settings.model.clone());
+            let model = model.ok_or_else(|| refuse(Code::UnknownModel, format!("{here} names no model and no default is set"), None))?;
+            (settings.resolve)(&model).map_err(|why| refuse(Code::UnknownModel, format!("{here}.model: {why}"), None))?;
+            let deadline = task.turn.deadline;
+            let pinned = Pinned {
+                turn: 0,
+                prompt: task.prompt,
+                model,
+                effort: task.turn.effort.or(role.and_then(|r| r.effort.clone())),
+                write: task.turn.write.or(role.and_then(|r| r.write)).unwrap_or(false),
+                schema: task.turn.schema,
+                deadline,
+                timeout: task.turn.timeout.unwrap_or(deadline.map_or(settings.timeout, |d| d + 60.0)),
+                tools: task.turn.tools.or(role.and_then(|r| r.tools.clone())),
+                role: role.and_then(|r| r.prompt.clone()),
+                at: 0,
+            };
+            plans.push(Err((task.name.unwrap_or_default(), folder, pinned)));
+        }
+        let mut tasks = Vec::new();
+        for plan in plans {
+            let (mut name, folder, pinned) = match plan {
+                Ok(known) => {
+                    tasks.push(known);
+                    continue;
+                }
+                Err(new) => new,
+            };
+            let mut all = runtime.0.tasks.lock().unwrap();
+            let mut n = store::now() as usize;
+            while name.is_empty() || all.contains_key(&(conversation.to_string(), name.clone())) {
+                name = format!("{}-{}", WORDS.0[n % 12], WORDS.1[(n / 12) % 12]);
+                n = n.wrapping_mul(31).wrapping_add(7);
+            }
+            let home = settings.home.task(conversation, &name);
+            let created = store::now();
+            let log = Log::open(&home).map_err(|why| refuse(Code::Internal, why, None))?;
+            log.append(&Record::Created { name: name.clone(), conversation: conversation.to_string(), dir: folder.to_string_lossy().into_owned(), at: created }, true);
+            let task = Arc::new(Task { name: name.clone(), conversation: conversation.to_string(), dir: folder, folder: home, created, log, live: Mutex::default() });
+            all.insert((conversation.to_string(), name), task.clone());
+            drop(all);
+            runtime.begin(&task, pinned);
+            tasks.push(task);
+        }
+        Ok(tasks)
+    }
+
+    /// A follow-up: queued for a running turn, a new turn otherwise.
+    fn follow(&self, task: &Arc<Task>, send: protocol::Send) -> Result<(), Error> {
+        let settings = &self.runtime.0.settings;
+        let last = {
+            let mut live = task.live.lock().unwrap();
+            if live.running {
+                task.log.append(&Record::Queued { prompt: send.prompt.clone() }, true);
+                live.queued.push(send.prompt);
+                return Ok(());
+            }
+            live.pinned.clone().expect("a task has had a turn")
+        };
+        let model = send.turn.model.unwrap_or(last.model);
+        (settings.resolve)(&model).map_err(|why| refuse(Code::UnknownModel, format!("send.model: {why}"), None))?;
+        let deadline = send.turn.deadline;
+        // The model, effort, tools and role carry over; permission to write has to be given again.
+        let pinned = Pinned {
+            turn: 0,
+            prompt: send.prompt,
+            model,
+            effort: send.turn.effort.or(last.effort),
+            write: send.turn.write.unwrap_or(false),
+            schema: send.turn.schema,
+            deadline,
+            timeout: send.turn.timeout.unwrap_or(deadline.map_or(settings.timeout, |d| d + 60.0)),
+            tools: send.turn.tools.or(last.tools),
+            role: last.role,
+            at: 0,
+        };
+        self.runtime.begin(task, pinned);
+        Ok(())
+    }
+}
