@@ -196,8 +196,8 @@ Both prototypes now run on it over `ask serve`, with scripted models:
 - **OpenCode** ([provider.ts](provider.ts)): steps arrive as they happen with their real input
   and output, text streams, and token counts are right. Ran 8 times in a row.
 - **Claude Code** ([mod.js](mod.js)): one connection held with `$.process.open`. A foreground
-  `Agent` call, and a `SendMessage` to that agent as a follow-up, both answered by ask.
-  Background was not rerun on the new mod; it worked on the old one.
+  `Agent` call, a `SendMessage` to that agent as a follow-up, and a background call whose
+  result came back as a new turn, all answered by ask.
 
 Running them found one protocol bug, now fixed and tested: the server answered each request on
 its own task, so a `start` could overtake the `hello` before it and its events were never sent.
@@ -441,7 +441,6 @@ I ran this audit through ask itself: seven read-only tasks in one `start`.
 - [ ] Port `ai` to Rust (`aroai`), then write the adapter behind `rust/src/model.rs`.
 - [ ] Compaction, the step limit and the model profile, once the catalog gives context sizes.
 - [ ] Look at both prototypes in the terminal UIs: OpenCode's tool rows and child sessions, Claude Code's agent panel.
-- [ ] Rerun the Claude Code background path on the new mod.
 - [ ] Codex: a plugin with a tool is the only route; decide its shape.
 - [ ] macOS fence. `fetch` and search. The Claude Code wrapper as an engine.
 - [ ] Retention: remove old logs and copies.
