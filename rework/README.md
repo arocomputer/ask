@@ -115,6 +115,33 @@ OpenCode already runs background subagents on any model, so the prototype has to
 its own subagents don't do: a write task that returns a patch from an isolated copy, an answer
 checked against a schema, a deadline that makes the model answer with what it has, and the same
 roles working unchanged in Claude Code and Codex.
+### OpenCode prototype: it works
+
+Run 2026-12-24 against OpenCode 2.6.7. The plugin is [provider.ts](provider.ts), about 110 lines:
+it registers a provider `ask` and supplies the model object, which hands each prompt to the
+installed `ask` command and polls `show` for steps.
+
+    opencode run --standalone --archived --format json -m ask/default \
+      'Which port does the dev server use? Cite the file.'
+
+What OpenCode recorded in its own session, with no change to OpenCode:
+
+- Each of ask's steps as a completed tool call under ask's own tool name (`grep`, `list`,
+  `read`), marked as executed by the provider. An unknown tool name is accepted.
+- Ask's answer as the assistant's text, then a normal end of step.
+
+This settles open question 1. Still to look at:
+
+- How the terminal and desktop draw those tool rows; only the event stream was checked.
+- Token counts read zero, because `show` returns no usage. The protocol must report usage.
+- Steps arrive in bursts, because the plugin polls. Pushed events fix that.
+- The same model as a child session through OpenCode's `subagent` tool. It should behave the
+  same, since a child is an ordinary session.
+- OpenCode offered its own tools in the request and the plugin ignored them. Asking the host to
+  run a tool means returning a tool call that isn't marked as executed.
+
+One thing seen on the way: the installed ask (0.4.0-dev) failed a `grep` for `(?i)port` with
+"bad regular expression", though the tests say `(?i)` is supported. Not looked into.
 ## Open questions, answered
 
 Written 2026-12-24 after reading how the three hosts build subagents ([hosts.md](hosts.md)),
@@ -318,7 +345,8 @@ I ran this audit through ask itself: seven read-only tasks in one `start`.
 - [ ] Owner: write to the `ask` crate's owner about taking over the name.
 - [ ] Write the protocol as one schema: requests, events, results, error codes. Include task
       names, roles, a caller key and a soft deadline.
-- [ ] Prototype the OpenCode plugin against today's TypeScript core: ask as a provider behind a child session.
+- [x] Prototype the OpenCode plugin against today's TypeScript core: ask as a provider ([provider.ts](provider.ts)).
+- [ ] Run the prototype as a child session through OpenCode's `subagent` tool and look at it in the terminal UI.
 - [ ] Prototype a Claude Code mod that answers the `Agent` call with ask's output.
 - [ ] Codex: a plugin with a tool is the only route; decide its shape after the other two.
 - [ ] Specify the model profile and what catalog data feeds it.
