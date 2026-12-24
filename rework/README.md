@@ -384,7 +384,9 @@ I ran this audit through ask itself: seven read-only tasks in one `start`.
 - [ ] Specify workspace-in, patch-out: how the copy is made, how the patch is applied, what the fence allows.
 - [ ] Port `ai` to Rust.
 - [ ] Turn the test suite into a behavior list the Rust runtime must meet; port the fake provider first.
-- [ ] Build the Rust runtime to the protocol.
+- [x] Start the Rust crate in `rust/`: the protocol's messages and request checks (`cargo test` there).
+- [ ] Rust task layer against a scripted engine: the per-user process, the event log, names, `start`, `collect`, `stop`, pushed events.
+- [ ] Build the rest of the Rust runtime to the protocol.
 - [x] Fix the `.env` leak through `git` and the infinite `wait` (branch `opencode/secret-git-wait`).
 - [ ] Fix the other checked bugs in the TypeScript version, the timeout that restarts first.
 
