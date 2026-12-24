@@ -142,6 +142,36 @@ This settles open question 1. Still to look at:
 
 One thing seen on the way: the installed ask (0.4.0-dev) failed a `grep` for `(?i)port` with
 "bad regular expression", though the tests say `(?i)` is supported. Not looked into.
+### Claude Code prototype: it works
+
+Run 2026-12-24 against the installed Claude Code. The mod is [mod.js](mod.js), about 75 lines,
+loaded with `claude --plugin-dir`. It answers the native `Agent` call from a `tool.call` hook, so
+Claude asks for a subagent the way it always does and ask runs it.
+
+- **Foreground.** The hook returns a `completed` result and Claude Code hands it to the model
+  inside its usual subagent frame. Claude Code checks the result's shape strictly: every `usage`
+  field must be there, down to `server_tool_use`, `service_tier` and `cache_creation`.
+- **Background.** The hook returns `async_launched` (with `agentId`, `description`, `prompt`,
+  `outputFile`) and Claude Code tells the model the agent is running. Claude Code never learns
+  that it finished, so the mod sends the answer itself with `$.prompt.submit`, which starts a
+  new turn once the session is idle. Checked with a session held open: the answer arrived and
+  the model reported it.
+
+This settles the Claude Code route: a mod on the native `Agent` call, no separate tool needed.
+Still to look at:
+
+- The agent panel. These runs were headless, so whether an ask task shows as a row is unknown.
+  A forged `agentId` is not in Claude Code's own list, so `SendMessage` to it will fail; the mod
+  must answer `SendMessage` too, for follow-ups.
+- A mod may run a process for 30 seconds at most, so the prototype collects in 20-second waits.
+  The real plugin holds one connection open with `$.process.open` instead.
+- The pushed answer reads as a prompt from the mod, not as Claude Code's own task notification.
+  It worked, but the wording is ours to get right.
+- My user settings hide the `Agent` tool and point at the ask skill. The runs used
+  `--setting-sources project,local` to get the stock tool back.
+
+Both hosts now agree on what the protocol needs: start that returns at once, one held-open
+connection that pushes steps and the finish, usage on every result, and stop.
 ## Open questions, answered
 
 Written 2026-12-24 after reading how the three hosts build subagents ([hosts.md](hosts.md)),
@@ -343,11 +373,12 @@ I ran this audit through ask itself: seven read-only tasks in one `start`.
 ## Todo
 
 - [ ] Owner: write to the `ask` crate's owner about taking over the name.
-- [ ] Write the protocol as one schema: requests, events, results, error codes. Include task
-      names, roles, a caller key and a soft deadline.
+- [x] Write the protocol as one schema: [protocol.md](protocol.md) and [protocol.json](protocol.json), draft 1.
+- [ ] Rewrite both prototypes against `ask serve` once it exists, to test the protocol before it hardens.
 - [x] Prototype the OpenCode plugin against today's TypeScript core: ask as a provider ([provider.ts](provider.ts)).
 - [ ] Run the prototype as a child session through OpenCode's `subagent` tool and look at it in the terminal UI.
-- [ ] Prototype a Claude Code mod that answers the `Agent` call with ask's output.
+- [x] Prototype a Claude Code mod that answers the `Agent` call with ask's output ([mod.js](mod.js)).
+- [ ] Open the Claude Code prototype in the terminal UI: the agent panel, and `SendMessage` to an ask task.
 - [ ] Codex: a plugin with a tool is the only route; decide its shape after the other two.
 - [ ] Specify the model profile and what catalog data feeds it.
 - [ ] Specify workspace-in, patch-out: how the copy is made, how the patch is applied, what the fence allows.

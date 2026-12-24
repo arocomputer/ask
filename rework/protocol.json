@@ -1,0 +1,963 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "ask protocol, draft 1",
+  "description": "One JSON object per line. A caller sends requests; ask sends responses and, on a connection, events. See protocol.md.",
+  "oneOf": [
+    {
+      "$ref": "#/$defs/request"
+    },
+    {
+      "$ref": "#/$defs/response"
+    },
+    {
+      "$ref": "#/$defs/event"
+    }
+  ],
+  "$defs": {
+    "name": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9-]{0,62}$"
+    },
+    "error": {
+      "type": "object",
+      "required": [
+        "code",
+        "message"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "code": {
+          "enum": [
+            "invalid",
+            "unknown_task",
+            "busy",
+            "unknown_model",
+            "auth",
+            "limit",
+            "provider",
+            "schema",
+            "timeout",
+            "lost",
+            "tool",
+            "internal"
+          ]
+        },
+        "message": {
+          "type": "string"
+        },
+        "hint": {
+          "type": "string"
+        }
+      }
+    },
+    "task": {
+      "type": "object",
+      "required": [
+        "prompt"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "prompt": {
+          "type": "string",
+          "minLength": 1
+        },
+        "name": {
+          "$ref": "#/$defs/name"
+        },
+        "role": {
+          "type": "string"
+        },
+        "dir": {
+          "type": "string"
+        },
+        "model": {
+          "type": "string"
+        },
+        "effort": {
+          "type": "string"
+        },
+        "write": {
+          "type": "boolean"
+        },
+        "schema": {
+          "type": "object"
+        },
+        "deadline": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 2000000
+        },
+        "timeout": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 2000000
+        },
+        "tools": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "hostTool": {
+      "type": "object",
+      "required": [
+        "name",
+        "description",
+        "input"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "description": {
+          "type": "string"
+        },
+        "input": {
+          "type": "object"
+        }
+      }
+    },
+    "role": {
+      "type": "object",
+      "required": [
+        "name"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "description": {
+          "type": "string"
+        },
+        "model": {
+          "type": "string"
+        },
+        "effort": {
+          "type": "string"
+        },
+        "prompt": {
+          "type": "string"
+        },
+        "tools": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "write": {
+          "type": "boolean"
+        },
+        "source": {
+          "type": "string"
+        }
+      }
+    },
+    "usage": {
+      "type": "object",
+      "required": [
+        "input",
+        "output"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "input": {
+          "type": "integer"
+        },
+        "output": {
+          "type": "integer"
+        },
+        "cached": {
+          "type": "integer"
+        },
+        "reasoning": {
+          "type": "integer"
+        },
+        "cost": {
+          "type": "number"
+        }
+      }
+    },
+    "step": {
+      "type": "object",
+      "required": [
+        "call",
+        "tool",
+        "summary",
+        "state"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "call": {
+          "type": "string"
+        },
+        "tool": {
+          "type": "string"
+        },
+        "summary": {
+          "type": "string"
+        },
+        "state": {
+          "enum": [
+            "started",
+            "done",
+            "failed",
+            "unknown"
+          ]
+        },
+        "input": {},
+        "output": {}
+      }
+    },
+    "result": {
+      "type": "object",
+      "required": [
+        "name",
+        "state"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "$ref": "#/$defs/name"
+        },
+        "state": {
+          "enum": [
+            "running",
+            "succeeded",
+            "failed",
+            "stopped"
+          ]
+        },
+        "answer": {},
+        "partial": {
+          "type": "boolean"
+        },
+        "error": {
+          "$ref": "#/$defs/error"
+        },
+        "patch": {
+          "type": "object",
+          "required": [
+            "path",
+            "base",
+            "files"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "path": {
+              "type": "string"
+            },
+            "base": {
+              "type": "string"
+            },
+            "files": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "required": [
+                  "path",
+                  "change"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                  "path": {
+                    "type": "string"
+                  },
+                  "change": {
+                    "enum": [
+                      "added",
+                      "modified",
+                      "deleted"
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        },
+        "usage": {
+          "$ref": "#/$defs/usage"
+        },
+        "model": {
+          "type": "string"
+        },
+        "turn": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "activity": {
+          "type": "string"
+        },
+        "retrying": {
+          "type": "string"
+        },
+        "task": {
+          "type": "string"
+        },
+        "steps": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/step"
+          }
+        }
+      }
+    },
+    "request": {
+      "oneOf": [
+        {
+          "type": "object",
+          "required": [
+            "hello"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "id": {
+              "type": [
+                "string",
+                "number"
+              ]
+            },
+            "hello": {
+              "type": "object",
+              "required": [
+                "protocol",
+                "client"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "protocol": {
+                  "const": 1
+                },
+                "client": {
+                  "type": "object",
+                  "required": [
+                    "name"
+                  ],
+                  "additionalProperties": false,
+                  "properties": {
+                    "name": {
+                      "type": "string"
+                    },
+                    "version": {
+                      "type": "string"
+                    }
+                  }
+                },
+                "conversation": {
+                  "type": "string"
+                },
+                "tools": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/$defs/hostTool"
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": [
+            "start"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "id": {
+              "type": [
+                "string",
+                "number"
+              ]
+            },
+            "start": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/task"
+              },
+              "minItems": 1
+            },
+            "wait": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 2000000
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": [
+            "send"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "id": {
+              "type": [
+                "string",
+                "number"
+              ]
+            },
+            "send": {
+              "type": "object",
+              "required": [
+                "to",
+                "prompt"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "to": {
+                  "$ref": "#/$defs/name"
+                },
+                "prompt": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "model": {
+                  "type": "string"
+                },
+                "effort": {
+                  "type": "string"
+                },
+                "write": {
+                  "type": "boolean"
+                },
+                "schema": {
+                  "type": "object"
+                },
+                "deadline": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 2000000
+                },
+                "timeout": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 2000000
+                },
+                "tools": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              }
+            },
+            "wait": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 2000000
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": [
+            "resume"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "id": {
+              "type": [
+                "string",
+                "number"
+              ]
+            },
+            "resume": {
+              "$ref": "#/$defs/name"
+            },
+            "wait": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 2000000
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": [
+            "stop"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "id": {
+              "type": [
+                "string",
+                "number"
+              ]
+            },
+            "stop": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/name"
+              },
+              "minItems": 1
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": [
+            "collect"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "id": {
+              "type": [
+                "string",
+                "number"
+              ]
+            },
+            "collect": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/name"
+              },
+              "minItems": 1
+            },
+            "wait": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 2000000
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": [
+            "show"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "id": {
+              "type": [
+                "string",
+                "number"
+              ]
+            },
+            "show": {
+              "$ref": "#/$defs/name"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": [
+            "list"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "id": {
+              "type": [
+                "string",
+                "number"
+              ]
+            },
+            "list": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "all": {
+                  "type": "boolean"
+                }
+              }
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": [
+            "roles"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "id": {
+              "type": [
+                "string",
+                "number"
+              ]
+            },
+            "roles": {
+              "type": "object",
+              "additionalProperties": false
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": [
+            "events"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "id": {
+              "type": [
+                "string",
+                "number"
+              ]
+            },
+            "events": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "after": {
+                  "type": "object",
+                  "additionalProperties": {
+                    "type": "integer",
+                    "minimum": 0
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": [
+            "result"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "id": {
+              "type": [
+                "string",
+                "number"
+              ]
+            },
+            "result": {
+              "type": "object",
+              "required": [
+                "call"
+              ],
+              "additionalProperties": false,
+              "oneOf": [
+                {
+                  "required": [
+                    "output"
+                  ]
+                },
+                {
+                  "required": [
+                    "error"
+                  ]
+                }
+              ],
+              "properties": {
+                "call": {
+                  "type": "string"
+                },
+                "output": {},
+                "error": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    "response": {
+      "oneOf": [
+        {
+          "type": "object",
+          "required": [
+            "tasks"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "id": {
+              "type": [
+                "string",
+                "number"
+              ]
+            },
+            "tasks": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/result"
+              }
+            },
+            "hint": {
+              "type": "string"
+            },
+            "error": {
+              "$ref": "#/$defs/error"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": [
+            "error"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "id": {
+              "type": [
+                "string",
+                "number"
+              ]
+            },
+            "error": {
+              "$ref": "#/$defs/error"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": [
+            "hello"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "id": {
+              "type": [
+                "string",
+                "number"
+              ]
+            },
+            "hello": {
+              "type": "object",
+              "required": [
+                "protocol",
+                "version"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "protocol": {
+                  "const": 1
+                },
+                "version": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": [
+            "roles"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "id": {
+              "type": [
+                "string",
+                "number"
+              ]
+            },
+            "roles": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/role"
+              }
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": [
+            "ok"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "id": {
+              "type": [
+                "string",
+                "number"
+              ]
+            },
+            "ok": {
+              "const": true
+            }
+          }
+        }
+      ]
+    },
+    "event": {
+      "oneOf": [
+        {
+          "type": "object",
+          "required": [
+            "event",
+            "task",
+            "seq",
+            "call",
+            "tool",
+            "summary",
+            "state"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "event": {
+              "const": "step"
+            },
+            "task": {
+              "$ref": "#/$defs/name"
+            },
+            "seq": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "call": {
+              "type": "string"
+            },
+            "tool": {
+              "type": "string"
+            },
+            "summary": {
+              "type": "string"
+            },
+            "state": {
+              "enum": [
+                "started",
+                "done",
+                "failed"
+              ]
+            },
+            "input": {},
+            "output": {}
+          }
+        },
+        {
+          "type": "object",
+          "required": [
+            "event",
+            "task",
+            "seq",
+            "delta"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "event": {
+              "const": "text"
+            },
+            "task": {
+              "$ref": "#/$defs/name"
+            },
+            "seq": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "delta": {
+              "type": "string"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": [
+            "event",
+            "task",
+            "seq",
+            "delta"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "event": {
+              "const": "reasoning"
+            },
+            "task": {
+              "$ref": "#/$defs/name"
+            },
+            "seq": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "delta": {
+              "type": "string"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": [
+            "event",
+            "task",
+            "seq",
+            "call",
+            "name",
+            "input"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "event": {
+              "const": "tool"
+            },
+            "task": {
+              "$ref": "#/$defs/name"
+            },
+            "seq": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "call": {
+              "type": "string"
+            },
+            "name": {
+              "type": "string"
+            },
+            "input": {}
+          }
+        },
+        {
+          "type": "object",
+          "required": [
+            "event",
+            "task",
+            "seq",
+            "reason",
+            "attempt"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "event": {
+              "const": "retrying"
+            },
+            "task": {
+              "$ref": "#/$defs/name"
+            },
+            "seq": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "reason": {
+              "type": "string"
+            },
+            "attempt": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": [
+            "event",
+            "task",
+            "seq",
+            "result"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "event": {
+              "const": "done"
+            },
+            "task": {
+              "$ref": "#/$defs/name"
+            },
+            "seq": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "result": {
+              "$ref": "#/$defs/result"
+            }
+          }
+        }
+      ]
+    }
+  }
+}
