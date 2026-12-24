@@ -1,0 +1,40 @@
+# The Rust runtime
+
+Ask rebuilt as a small runtime that hosts embed. The plan and the reasons are in
+[`rework/`](../rework/README.md); the protocol is [`rework/protocol.md`](../rework/protocol.md).
+
+```sh
+cargo test                 # 42 tests; the fenced ones skip where there is no bubblewrap or Landlock
+cargo clippy --all-targets -- -D warnings
+cargo build --release      # target/release/ask
+```
+
+It reaches no model provider yet. A model is a script of written replies:
+
+```sh
+echo '[{"calls": [{"name": "list", "input": {}}]}, {"text": "done"}]' > /tmp/script.json
+echo '{"start": [{"name": "look", "prompt": "What is here?", "model": "script//tmp/script.json"}], "wait": 30}' \
+  | ASK_HOME=/tmp/ask-home target/release/ask
+```
+
+`ASK_HOME` keeps it apart from an installed ask; its files go in `$ASK_HOME/runtime`.
+`ask serve` holds a connection open and is sent events. `ASK_IDLE` is how many seconds the
+runtime stays up with nothing to do (60), `ASK_TIMEOUT` a turn's default time (900) and
+`ASK_MODEL` the model of a task that names none.
+
+## Layout
+
+| File | What it is |
+| --- | --- |
+| `protocol.rs` | The messages and request checks |
+| `runtime.rs` | The task layer: every request, background turns, pushed events |
+| `server.rs`, `main.rs` | The per-user process on a Unix socket, and the `ask` command |
+| `store.rs` | A task's append-only log |
+| `agent.rs` | The loop: one turn against a model |
+| `model.rs` | The one interface to a model, and the scripted model |
+| `tools.rs`, `git.rs` | The tools a model may call |
+| `fence.rs` | The fence around commands (Linux) |
+| `workspace.rs` | A write task's copy and its patch |
+| `roles.rs`, `prompt.rs`, `schema.rs`, `stop.rs` | Roles, the system prompt, the answer check, the stop flag |
+
+`build.rs` compiles `../native/sandbox.c` into the fence helper when a C compiler is there.

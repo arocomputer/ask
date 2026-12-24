@@ -117,7 +117,7 @@ checked against a schema, a deadline that makes the model answer with what it ha
 roles working unchanged in Claude Code and Codex.
 ### OpenCode prototype: it works
 
-Run 2026-12-24 against OpenCode 2.6.7. The plugin is [provider.ts](provider.ts), about 110 lines:
+Run 2026-12-24 against OpenCode 2.6.7. The plugin was about 110 lines (since rewritten, see "The Rust runtime"):
 it registers a provider `ask` and supplies the model object, which hands each prompt to the
 installed `ask` command and polls `show` for steps.
 
@@ -144,7 +144,7 @@ One thing seen on the way: the installed ask (0.4.0-dev) failed a `grep` for `(?
 "bad regular expression", though the tests say `(?i)` is supported. Not looked into.
 ### Claude Code prototype: it works
 
-Run 2026-12-24 against the installed Claude Code. The mod is [mod.js](mod.js), about 75 lines,
+Run 2026-12-24 against the installed Claude Code. The mod was about 75 lines (since rewritten),
 loaded with `claude --plugin-dir`. It answers the native `Agent` call from a `tool.call` hook, so
 Claude asks for a subagent the way it always does and ask runs it.
 
@@ -172,6 +172,71 @@ Still to look at:
 
 Both hosts now agree on what the protocol needs: start that returns at once, one held-open
 connection that pushes steps and the finish, usage on every result, and stop.
+## The Rust runtime (2026-12-24)
+
+Everything that doesn't need a model provider is built, in [`rust/`](../rust/README.md): 42 tests,
+clippy clean, a 4.0 MB stripped binary. A model is the one missing piece, and it sits behind
+one trait (`rust/src/model.rs`). Until `aroai` exists, a model is a script of written replies,
+`script/FILE`, which is also what the tests run on.
+
+| Part | File | What it does |
+| --- | --- | --- |
+| Protocol | `protocol.rs` | The messages, and request checks that answer with a hint |
+| Task layer | `runtime.rs` | Background turns, names, pushed events, follow-ups, stop, resume, replay, host tools, restart of unfinished turns |
+| Process | `server.rs`, `main.rs` | One runtime per user on a Unix socket, started on demand, gone when idle; `ask` and `ask serve` are thin clients |
+| Log | `store.rs` | One append-only log per task; nothing is rewritten |
+| Loop | `agent.rs` | Calls, retries, the deadline, the schema check, interrupted calls marked unknown |
+| Tools | `tools.rs`, `git.rs` | `read`, `list`, `grep`, `write`, `edit`, `shell` and read-only `git`, ported with their limits |
+| Fence | `fence.rs` | bubblewrap and `ask.sandbox` on Linux; no unfenced mode |
+| Copy | `workspace.rs` | A write task's copy of its folder, and the patch out of it |
+| Roles | `roles.rs` | Ask's own, `.claude/agents` and `.opencode/agents` |
+
+Both prototypes now run on it over `ask serve`, with scripted models:
+
+- **OpenCode** ([provider.ts](provider.ts)): steps arrive as they happen with their real input
+  and output, text streams, and token counts are right. Ran 8 times in a row.
+- **Claude Code** ([mod.js](mod.js)): one connection held with `$.process.open`. A foreground
+  `Agent` call, and a `SendMessage` to that agent as a follow-up, both answered by ask.
+  Background was not rerun on the new mod; it worked on the old one.
+
+Running them found one protocol bug, now fixed and tested: the server answered each request on
+its own task, so a `start` could overtake the `hello` before it and its events were never sent.
+
+### How a write task works
+
+Decided while building; this settles "workspace in, patch out".
+
+- In a repository the copy is `git clone --shared`, checked out at a snapshot commit of the
+  folder as it is, uncommitted and untracked files included. The snapshot is made through a
+  throwaway index, so the real index and working tree are untouched. It leaves one unreferenced
+  commit in the real repository's object store.
+- Ignored files are not in the copy: no `node_modules`, no `.env`. A task that needs
+  dependencies has to install them, and commands have no network.
+- Outside a repository the folder is copied file by file, up to 20,000 files.
+- The patch is `git diff --binary` of the copy against the snapshot. The caller applies it with
+  `git apply`. Ask doesn't apply it.
+- `write` and `edit` refuse paths inside `.git`. Ask's own Git calls in the copy run behind the
+  fence, because a task with a shell could have changed the copy's Git settings.
+- A follow-up works in the same copy. Copies are never cleaned up yet.
+
+### Not built, and why
+
+- **Model providers, sign-in, the catalog.** They are `aroai`.
+- **Compaction, the step limit, the model profile.** They need context sizes from the catalog.
+- **`fetch` and search.** Not started.
+- **macOS fence.** Only Linux is ported, so on macOS there is no `shell` and no `git` tool.
+- **The Claude Code wrapper as an engine.** Not started.
+- **Cleanup.** No retention for logs or copies.
+- **CI.** `./x check` doesn't run `cargo test` yet.
+
+### Differences from the TypeScript version worth knowing
+
+- File tools run inside the runtime process and rely on path checks. The TypeScript version ran
+  them in confined child processes as a second layer.
+- `grep` uses Rust's regular expressions: no lookaround, no backreferences.
+- Text streamed before a failed provider request is sent again on the retry.
+- `stop` waits up to 10 seconds for the turn to write its ending.
+- Submodules and Git LFS in a copy are untested. A snapshot can run the user's own Git filters.
 ## Open questions, answered
 
 Written 2026-12-24 after reading how the three hosts build subagents ([hosts.md](hosts.md)),
@@ -373,22 +438,20 @@ I ran this audit through ask itself: seven read-only tasks in one `start`.
 ## Todo
 
 - [ ] Owner: write to the `ask` crate's owner about taking over the name.
-- [x] Write the protocol as one schema: [protocol.md](protocol.md) and [protocol.json](protocol.json), draft 1.
-- [ ] Rewrite both prototypes against `ask serve` once it exists, to test the protocol before it hardens.
-- [x] Prototype the OpenCode plugin against today's TypeScript core: ask as a provider ([provider.ts](provider.ts)).
-- [ ] Run the prototype as a child session through OpenCode's `subagent` tool and look at it in the terminal UI.
-- [x] Prototype a Claude Code mod that answers the `Agent` call with ask's output ([mod.js](mod.js)).
-- [ ] Open the Claude Code prototype in the terminal UI: the agent panel, and `SendMessage` to an ask task.
-- [ ] Codex: a plugin with a tool is the only route; decide its shape after the other two.
-- [ ] Specify the model profile and what catalog data feeds it.
-- [ ] Specify workspace-in, patch-out: how the copy is made, how the patch is applied, what the fence allows.
-- [ ] Port `ai` to Rust.
-- [ ] Turn the test suite into a behavior list the Rust runtime must meet; port the fake provider first.
-- [x] Start the Rust crate in `rust/`: the protocol's messages and request checks (`cargo test` there).
-- [ ] Rust task layer against a scripted engine: the per-user process, the event log, names, `start`, `collect`, `stop`, pushed events.
-- [ ] Build the rest of the Rust runtime to the protocol.
-- [x] Fix the `.env` leak through `git` and the infinite `wait` (branch `opencode/secret-git-wait`).
+- [ ] Port `ai` to Rust (`aroai`), then write the adapter behind `rust/src/model.rs`.
+- [ ] Compaction, the step limit and the model profile, once the catalog gives context sizes.
+- [ ] Look at both prototypes in the terminal UIs: OpenCode's tool rows and child sessions, Claude Code's agent panel.
+- [ ] Rerun the Claude Code background path on the new mod.
+- [ ] Codex: a plugin with a tool is the only route; decide its shape.
+- [ ] macOS fence. `fetch` and search. The Claude Code wrapper as an engine.
+- [ ] Retention: remove old logs and copies.
+- [ ] Run `cargo test` from `./x check` and in CI.
+- [ ] Go through [behaviors.md](behaviors.md) and port or drop each one.
 - [ ] Fix the other checked bugs in the TypeScript version, the timeout that restarts first.
+
+Done: the protocol ([protocol.md](protocol.md), draft 2), both prototypes ([provider.ts](provider.ts),
+[mod.js](mod.js)), the Rust runtime without providers, how a write task works, the behavior list,
+and the `.env` and infinite `wait` fixes (branch `opencode/secret-git-wait`).
 
 ## The audit reports
 

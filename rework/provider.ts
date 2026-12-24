@@ -1,15 +1,12 @@
-// Prototype: ask as an OpenCode provider. A session whose model is `ask/default` hands each
-// prompt to the installed `ask` command and streams back what its subagent does: every step as
-// a tool call ask already ran, then the answer as text. Not for release; it polls `ask show`.
+// Prototype: ask as an OpenCode provider, over the protocol. A session whose model is
+// `ask/default` hands each prompt to `ask serve` (the Rust runtime in rust/) as a named task and
+// turns the events it pushes into the session's stream: a step ask ran becomes a tool call the
+// provider already executed, text becomes the reply, `done` ends it with real token counts.
+// Not for release. ASK_BIN names the binary and ASK_PROTOTYPE_MODEL the model a task runs on.
 import { Model, Plugin, Provider } from "@opencode/plugin"
 
 const PACKAGE = "aisdk:ask-prototype"
-
-async function ask(request: object, dir: string): Promise<any> {
-  const child = Bun.spawn(["ask"], { stdin: new Blob([JSON.stringify(request)]), stdout: "pipe", stderr: "pipe", cwd: dir })
-  const text = await new Response(child.stdout).text()
-  return JSON.parse(text)
-}
+let count = 0
 
 /** The last user message's text, which is the task. */
 function task(prompt: any[]): string {
@@ -31,57 +28,83 @@ function model(id: string, dir: string) {
       throw new Error("ask only streams")
     },
     async doStream(options: any) {
-      let stopped = false
+      const name = `oc-${Date.now().toString(36)}-${++count}`
+      const child = Bun.spawn([process.env.ASK_BIN ?? "ask", "serve"], { stdin: "pipe", stdout: "pipe", cwd: dir })
+      const say = (request: object) => {
+        child.stdin.write(JSON.stringify(request) + "\n")
+        child.stdin.flush()
+      }
       const stream = new ReadableStream({
         async start(controller) {
-          const usage = { inputTokens: { total: undefined }, outputTokens: { total: undefined } }
+          controller.enqueue({ type: "stream-start", warnings: [] })
+          say({ id: 1, hello: { protocol: 1, client: { name: "opencode-prototype" }, conversation: name } })
+          say({ id: 2, start: [{ name, prompt: task(options.prompt), model: process.env.ASK_PROTOTYPE_MODEL }] })
+          let text = false
+          let rest = ""
+          const decoder = new TextDecoder()
           try {
-            controller.enqueue({ type: "stream-start", warnings: [] })
-            const started = await ask({ start: [{ prompt: task(options.prompt), dir }] }, dir)
-            if (started.error) throw new Error(started.error.message)
-            const session = started.tasks[0].id
-            let shown = 0
-            for (;;) {
-              if (stopped) {
-                await ask({ stop: [session] }, dir)
-                return
+            for await (const chunk of child.stdout) {
+              rest += decoder.decode(chunk, { stream: true })
+              const lines = rest.split("\n")
+              rest = lines.pop() ?? ""
+              for (const line of lines.filter(Boolean)) {
+                const m = JSON.parse(line)
+                if (m.error) throw new Error(`${m.error.message}${m.error.hint ? ` (${m.error.hint})` : ""}`)
+                if (m.event === "step" && m.state === "started")
+                  controller.enqueue({
+                    type: "tool-call",
+                    toolCallId: m.call,
+                    toolName: m.tool,
+                    input: JSON.stringify(m.input ?? {}),
+                    providerExecuted: true,
+                  })
+                else if (m.event === "step")
+                  controller.enqueue({
+                    type: "tool-result",
+                    toolCallId: m.call,
+                    toolName: m.tool,
+                    result: { output: m.output ?? "" },
+                    isError: m.state === "failed",
+                    providerExecuted: true,
+                  })
+                else if (m.event === "text") {
+                  if (!text) controller.enqueue({ type: "text-start", id: name })
+                  text = true
+                  controller.enqueue({ type: "text-delta", id: name, delta: m.delta })
+                } else if (m.event === "done") {
+                  const r = m.result
+                  if (r.state !== "succeeded") {
+                    if (!text) controller.enqueue({ type: "text-start", id: name })
+                    text = true
+                    const why = r.error ? `${r.error.code}: ${r.error.message}` : "no answer"
+                    controller.enqueue({ type: "text-delta", id: name, delta: `ask ${r.state} (${why})` })
+                  }
+                  if (text) controller.enqueue({ type: "text-end", id: name })
+                  controller.enqueue({
+                    type: "finish",
+                    finishReason: { unified: r.state === "succeeded" ? "stop" : "error", raw: r.state },
+                    usage: {
+                      inputTokens: {
+                        total: r.usage?.input,
+                        noCache: (r.usage?.input ?? 0) - (r.usage?.cached ?? 0),
+                        cacheRead: r.usage?.cached,
+                      },
+                      outputTokens: { total: r.usage?.output, reasoning: r.usage?.reasoning },
+                    },
+                  })
+                  child.stdin.end()
+                  return controller.close()
+                }
               }
-              const now = (await ask({ show: session }, dir)).tasks[0]
-              const steps: string[] = now.steps ?? []
-              for (; shown < steps.length; shown++) {
-                const [name, ...rest] = steps[shown].split(" ")
-                const toolCallId = `${session}-${shown}`
-                controller.enqueue({
-                  type: "tool-call",
-                  toolCallId,
-                  toolName: name,
-                  input: JSON.stringify({ what: rest.join(" ") }),
-                  providerExecuted: true,
-                })
-                controller.enqueue({
-                  type: "tool-result",
-                  toolCallId,
-                  toolName: name,
-                  result: { done: true },
-                  providerExecuted: true,
-                })
-              }
-              if (now.state !== "running" && now.state !== "retrying") {
-                const text = now.answer ?? `ask ${now.state}: ${now.error?.message ?? "no answer"}`
-                controller.enqueue({ type: "text-start", id: session })
-                controller.enqueue({ type: "text-delta", id: session, delta: text })
-                controller.enqueue({ type: "text-end", id: session })
-                controller.enqueue({ type: "finish", finishReason: { unified: "stop", raw: now.state }, usage })
-                return controller.close()
-              }
-              await Bun.sleep(700)
             }
+            throw new Error("ask serve ended before the task did")
           } catch (error) {
             controller.error(error)
           }
         },
         cancel() {
-          stopped = true
+          say({ stop: [name] })
+          child.stdin.end()
         },
       })
       return { stream }

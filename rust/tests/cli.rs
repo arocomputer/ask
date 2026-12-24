@@ -97,19 +97,11 @@ fn serve_holds_a_connection_and_pushes_events() {
     let mut replies = BufReader::new(child.stdout.take().unwrap()).lines();
     let mut next = || -> Value { serde_json::from_str(&replies.next().unwrap().unwrap()).unwrap() };
 
-    writeln!(
-        requests,
-        "{}",
-        json!({"id": 1, "hello": {"protocol": 1, "client": {"name": "test"}}})
-    )
-    .unwrap();
+    // Both lines at once: the start must not overtake the hello, or its events are never sent.
+    let hello = json!({"id": 1, "hello": {"protocol": 1, "client": {"name": "test"}}});
+    let start = json!({"id": 2, "start": [{"name": "look", "prompt": "What is here?", "model": format!("script/{}", script.display())}]});
+    write!(requests, "{hello}\n{start}\n").unwrap();
     assert_eq!(next()["hello"]["protocol"], 1);
-    writeln!(
-        requests,
-        "{}",
-        json!({"id": 2, "start": [{"name": "look", "prompt": "What is here?", "model": format!("script/{}", script.display())}]})
-    )
-    .unwrap();
     let mut seen = Vec::new();
     loop {
         let line = next();

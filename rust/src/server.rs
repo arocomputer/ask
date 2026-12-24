@@ -86,13 +86,21 @@ async fn connection(runtime: Runtime, stream: UnixStream) {
             }
         }
     });
-    // Each request is answered on its own, so one that waits doesn't hold up the next.
+    // Requests take effect in the order they were sent: a `start` never overtakes the `hello`
+    // before it. Only one that waits for tasks is answered on its own, so it doesn't hold up
+    // the next.
     while let Ok(Some(line)) = lines.next_line().await {
         if line.trim().is_empty() {
             continue;
         }
-        let handle = handle.clone();
-        tokio::spawn(async move { handle.handle(&line).await });
+        let waits = serde_json::from_str::<serde_json::Value>(&line)
+            .is_ok_and(|v| ["wait", "collect", "stop"].iter().any(|key| v.get(key).is_some()));
+        if waits {
+            let handle = handle.clone();
+            tokio::spawn(async move { handle.handle(&line).await });
+        } else {
+            handle.handle(&line).await;
+        }
     }
     // The caller hung up. Requests still waiting keep the handle a moment longer; once the
     // last lets go, the connection is closed and the writer ends.
