@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Report a security issue privately
+    url: https://github.com/arocomputer/ask/security/advisories/new
+    about: Report vulnerabilities privately; never post credentials or private data in an issue.
+  - name: Licensing and trademarks
+    url: mailto:legal@aro.computer
+    about: Ask about licensing, trademarks and reuse rights.

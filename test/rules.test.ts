@@ -87,4 +87,25 @@ describe("rules", () => {
     const silent = files.filter(({ text }) => !text.replace(/^#!.*\n/, "").startsWith("//")).map((f) => f.name)
     assert.deepEqual(silent, [])
   })
+
+  test("every skill and command names its front matter", () => {
+    const listed = execFileSync("git", ["ls-files", "-co", "--exclude-standard", ".opencode"], {
+      cwd: root,
+      encoding: "utf8",
+    })
+      .split("\n")
+      .filter((file) => existsSync(join(root, file)))
+    const skills = listed.filter((file) => /^\.opencode\/skills\/[^/]+\/SKILL\.md$/.test(file))
+    assert.notDeepEqual(skills, [])
+    for (const file of skills) {
+      const text = readFileSync(join(root, file), "utf8")
+      const folder = file.split("/")[2]
+      assert.equal(/^name: (.+)$/m.exec(text)?.[1], folder, `${file} name must match its folder`)
+      assert.match(text, /^description: .+$/m, `${file} needs a description`)
+    }
+    const commands = listed.filter((file) => /^\.opencode\/commands\/[^/]+\.md$/.test(file))
+    assert.notDeepEqual(commands, [])
+    for (const file of commands)
+      assert.match(readFileSync(join(root, file), "utf8"), /^description: .+$/m, `${file} needs a description`)
+  })
 })

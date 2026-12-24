@@ -15,7 +15,7 @@
 //
 // --compute denies all sockets other than socket pairs used internally by the runtime.
 // Paths that don't exist are skipped. Setup failures print "ask.sandbox: ..." and exit 125, the
-// command's own exit status passes through. The design is docs/sandbox.md.
+// command's own exit status passes through. The design is docs/contributing/sandbox.md.
 
 #define _GNU_SOURCE
 #include <errno.h>

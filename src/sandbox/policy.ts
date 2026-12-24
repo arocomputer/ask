@@ -1,5 +1,5 @@
 // What a sandboxed command may touch, the same policy on every platform (the reasoning is in
-// docs/sandbox.md): read the system, the toolchains on PATH, the task's folder and
+// docs/contributing/sandbox.md): read the system, the toolchains on PATH, the task's folder and
 // its repository's shared .git; write only the task's folder and private scratch, with
 // Git metadata protected at execution time. Also the environment commands run in.
 

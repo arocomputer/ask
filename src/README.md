@@ -20,7 +20,7 @@ per area. `test/rules.test.ts` checks the import rules.
 
 The Linux sandbox helper is in `native/sandbox.c`. In a checkout, Ask compiles the C source
 into `native/build/`. Release builds use `zig cc`. See
-[docs/sandbox.md](../docs/sandbox.md) for the sandbox design.
+[docs/contributing/sandbox.md](../docs/contributing/sandbox.md) for the sandbox design.
 
 ## Model replies
 

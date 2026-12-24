@@ -1,6 +1,6 @@
 # The sandbox
 
-See [Permissions](permissions.md) to choose what a task can access.
+See [Permissions](../permissions.md) to choose what a task can access.
 
 ## Threat model
 
