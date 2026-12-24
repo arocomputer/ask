@@ -1,10 +1,6 @@
 ---
-name: check
 description: Run Ask's checks and fix what they find.
-disable-model-invocation: true
 ---
-
-# Checks
 
 Run `./x check` from the repository root. Fix failures starting with the narrowest stage: `./x fmt`, `./x types`, `./x lint`, `./x shell`, then `./x test <file>`. Run `./x workflows` when a workflow changes and `./x audit` when dependencies change.
 

@@ -88,24 +88,24 @@ describe("rules", () => {
     assert.deepEqual(silent, [])
   })
 
-  test("every skill names its folder and explicit-only skills tell Codex", () => {
-    const listed = execFileSync("git", ["ls-files", "-co", "--exclude-standard", ".agents/skills"], {
+  test("every skill and command names its front matter", () => {
+    const listed = execFileSync("git", ["ls-files", "-co", "--exclude-standard", ".opencode"], {
       cwd: root,
       encoding: "utf8",
     })
       .split("\n")
-      .filter((file) => /^\.agents\/skills\/[^/]+\/SKILL\.md$/.test(file) && existsSync(join(root, file)))
-    for (const file of listed) {
+      .filter((file) => existsSync(join(root, file)))
+    const skills = listed.filter((file) => /^\.opencode\/skills\/[^/]+\/SKILL\.md$/.test(file))
+    assert.notDeepEqual(skills, [])
+    for (const file of skills) {
       const text = readFileSync(join(root, file), "utf8")
       const folder = file.split("/")[2]
-      const name = /^name: (.+)$/m.exec(text)?.[1]
-      assert.equal(name, folder, `${file} name must match its folder`)
+      assert.equal(/^name: (.+)$/m.exec(text)?.[1], folder, `${file} name must match its folder`)
       assert.match(text, /^description: .+$/m, `${file} needs a description`)
-      if (/^disable-model-invocation: true$/m.test(text)) {
-        const policy = join(root, dirname(file), "agents/openai.yaml")
-        assert.ok(existsSync(policy), `${file} needs agents/openai.yaml`)
-        assert.match(readFileSync(policy, "utf8"), /allow_implicit_invocation: false/)
-      }
     }
+    const commands = listed.filter((file) => /^\.opencode\/commands\/[^/]+\.md$/.test(file))
+    assert.notDeepEqual(commands, [])
+    for (const file of commands)
+      assert.match(readFileSync(join(root, file), "utf8"), /^description: .+$/m, `${file} needs a description`)
   })
 })
