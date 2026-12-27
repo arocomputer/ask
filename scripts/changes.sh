@@ -24,7 +24,7 @@ while IFS= read -r path; do
         # Read by no job here. Guard lints the other workflows.
         docs/* | README.md | AGENTS.md | CLAUDE.md | CHANGELOG.md | CONTRIBUTING.md | SECURITY.md | TRADEMARKS.md) ;;
         .github/workflows/ci.yml) code=true package=true sandbox=true ;;
-        .github/* | .opencode/* | .editorconfig) ;;
+        .github/* | .opencode/* | .githooks/* | .editorconfig) ;;
         *) code=true package=true sandbox=true ;;
     esac
 done
