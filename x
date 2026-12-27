@@ -12,7 +12,7 @@ Usage: ./x <command>
   fmt [--check]  format the TypeScript, or check it without writing
   types          the typecheck
   lint           lint the TypeScript; its rules are in bunfig.toml
-  test [file]    the tests, under Node and then Bun
+  test [file]    the tests, under Node and then Bun; --node or --bun first runs one
   shell          ShellCheck on every script
   workflows      actionlint on the GitHub workflows
   audit          known vulnerabilities in the dependencies (network)
@@ -43,16 +43,21 @@ case "$command" in
     test)
         # Test repositories must not pick up the user's Git filters or hooks.
         export GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null
+        node=true bun=true
+        case "${1-}" in
+            --node) bun=false; shift ;;
+            --bun) node=false; shift ;;
+        esac
         if [ "$#" -eq 0 ]; then
-            node --test 'test/**/*.test.ts'
-            bun test --parallel ./test/
+            if $node; then node --test 'test/**/*.test.ts'; fi
+            if $bun; then bun test --parallel ./test/; fi
         else
-            node --test "$@"
+            if $node; then node --test "$@"; fi
             for file in "$@"; do
                 shift
                 set -- "$@" "./$file"
             done
-            bun test "$@"
+            if $bun; then bun test "$@"; fi
         fi
         ;;
     shell) shellcheck x install.sh scripts/*.sh scripts/release/*.sh .github/rulesets/*.sh .husky/pre-commit .husky/pre-push ;;

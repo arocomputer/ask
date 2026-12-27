@@ -14,9 +14,43 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  # Types and the whole suite, under Node and Bun, on the newest Linux and macOS.
+  # Which jobs this change calls for, so the others are skipped:
+  # scripts/changes.sh has the rules. A run by hand calls for all of them.
+  changes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      code: ${{ steps.plan.outputs.code }}
+      package: ${{ steps.plan.outputs.package }}
+      sandbox: ${{ steps.plan.outputs.sandbox }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - id: plan
+        env:
+          EVENT: ${{ github.event_name }}
+          BEFORE: ${{ github.event.before }}
+        run: |
+          # A pull request is checked as its merge into dev, whose first parent
+          # is dev. A path of "." is one changes.sh doesn't know, so it asks for
+          # everything.
+          case "$EVENT" in
+            pull_request) git diff --name-only HEAD^1 HEAD > "$RUNNER_TEMP/paths" ;;
+            push) git diff --name-only "$BEFORE" HEAD > "$RUNNER_TEMP/paths" || echo . > "$RUNNER_TEMP/paths" ;;
+            *) echo . > "$RUNNER_TEMP/paths" ;;
+          esac
+          sh scripts/changes.sh < "$RUNNER_TEMP/paths" > "$RUNNER_TEMP/plan"
+          cat "$RUNNER_TEMP/plan"
+          cat "$RUNNER_TEMP/plan" >> "$GITHUB_OUTPUT"
+
+  # Types and the whole suite on the newest Linux and macOS, with a job for each
+  # of Node and Bun so the two run side by side.
   unit:
-    name: unit (${{ matrix.name }})
+    name: unit (${{ matrix.name }}, ${{ matrix.runtime }})
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     # Fixtures must not inherit runner-global checkout filters (notably Git LFS).
     env:
       GIT_CONFIG_NOSYSTEM: "1"
@@ -24,6 +58,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
+        name: [linux, macos]
+        runtime: [node, bun]
         include:
           - { name: linux, os: ubuntu-latest }
           - { name: macos, os: macos-latest }
@@ -36,9 +72,11 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
+          package-manager-cache: false
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version-file: .bun-version
+          no-cache: true
       - run: bun install --frozen-lockfile
       - name: Install Linux sandbox prerequisite
         if: runner.os == 'Linux'
@@ -46,7 +84,9 @@ jobs:
       - name: Require working confinement
         run: node --input-type=module -e 'import { support } from "./src/sandbox/confine.ts"; const s = support(); console.log(s); if (!s.ok) process.exit(1)'
       - run: ./x types
-      - run: ./x test
+      - env:
+          RUNTIME: ${{ matrix.runtime }}
+        run: ./x test "--$RUNTIME"
       # Checks and builds must not leave files behind that a commit forgot.
       - name: Require a clean checkout
         run: |
@@ -60,6 +100,8 @@ jobs:
   # sandbox is likeliest to break (Ubuntu 22.04's kernel and bubblewrap, macOS 15).
   e2e:
     name: e2e (${{ matrix.name }})
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     # Fixtures must not inherit runner-global checkout filters (notably Git LFS).
     env:
       GIT_CONFIG_NOSYSTEM: "1"
@@ -79,9 +121,11 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
+          package-manager-cache: false
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version-file: .bun-version
+          no-cache: true
       - run: bun install --frozen-lockfile
       - name: Install Linux sandbox prerequisite
         if: runner.os == 'Linux'
@@ -108,6 +152,8 @@ jobs:
   # The sandbox on the WSL Linux filesystem.
   wsl:
     name: e2e (wsl)
+    needs: changes
+    if: needs.changes.outputs.sandbox == 'true'
     runs-on: windows-2025
     timeout-minutes: 30
     steps:
@@ -140,6 +186,7 @@ jobs:
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version-file: .bun-version
+          no-cache: true
       # The type-aware rules need the packages' types.
       - run: bun install --frozen-lockfile --ignore-scripts
       - run: ./x fmt --check
@@ -147,9 +194,20 @@ jobs:
       - run: ./x shell
 
   # The release archives and the Homebrew formula they make, without publishing.
+  # The bundled bubblewrap is built once per bubblewrap.sh and Zig version: pull
+  # requests only read that cache, and a run on dev saves it. A release never
+  # uses it.
   build:
+    needs: changes
+    if: needs.changes.outputs.package == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    env:
+      ZIG: 0.13.0
+      BWRAP: |
+        native/build/ask.bwrap-x64
+        native/build/ask.bwrap-arm64
+        native/build/ask.sandbox.sources.tar.gz
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -157,14 +215,26 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
+          package-manager-cache: false
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version-file: .bun-version
+          no-cache: true
       - run: bun install --frozen-lockfile
+      - id: bwrap
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ env.BWRAP }}
+          key: bwrap-zig${{ env.ZIG }}-${{ hashFiles('scripts/release/bubblewrap.sh') }}
       - name: Build and verify the release archives, and the formula they make
         run: |
-          pip install --quiet ziglang==0.13.0
+          pip install --quiet "ziglang==$ZIG"
           ./x package
+      - if: github.ref == 'refs/heads/dev' && steps.bwrap.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ env.BWRAP }}
+          key: ${{ steps.bwrap.outputs.cache-primary-key }}
       # Checks and builds must not leave files behind that a commit forgot.
       - name: Require a clean checkout
         run: |
@@ -184,14 +254,16 @@ jobs:
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version-file: .bun-version
+          no-cache: true
       - name: Check dependencies for known vulnerabilities
         run: ./x audit
 
-  # The one check dev's ruleset requires: it passes only when every job above did.
+  # The one check dev's ruleset requires. It passes only when lint, audit and
+  # every job the change calls for passed, and the rest were skipped by plan.
   gate:
     name: ci
     if: always()
-    needs: [unit, e2e, wsl, lint, build, audit]
+    needs: [changes, unit, e2e, wsl, lint, build, audit]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions: {}
@@ -199,4 +271,11 @@ jobs:
       - name: Require every job
         env:
           NEEDS: ${{ toJSON(needs) }}
-        run: jq -e 'all(.[]; .result == "success")' <<< "$NEEDS"
+        run: |
+          jq -e '
+            (.changes.outputs // {}) as $plan
+            | def want(part): if $plan[part] == "true" then "success" else "skipped" end;
+            .changes.result == "success" and .lint.result == "success" and .audit.result == "success"
+            and .unit.result == want("code") and .e2e.result == want("code")
+            and .build.result == want("package") and .wsl.result == want("sandbox")
+          ' <<< "$NEEDS"

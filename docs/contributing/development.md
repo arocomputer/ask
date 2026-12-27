@@ -6,7 +6,7 @@ compiler and bubblewrap for the sandbox tests.
 ```sh
 ./x setup                        # dependencies and Git hooks, once per checkout
 bun src/cli.ts doctor            # run this checkout; node src/cli.ts works too
-./x test test/cli.test.ts        # one test file, under both runtimes
+./x test test/cli.test.ts        # one test file, under both runtimes; --node or --bun first for one
 ./x check                        # everything, before a pull request
 ```
 
@@ -21,9 +21,11 @@ See [the sandbox](sandbox.md) and [terminal design](terminal.md) for design deta
 
 ## CI
 
-Every pull request runs `unit` on the newest Linux and macOS, `e2e` on the oldest supported ones
-and WSL, `lint`, `build` and `audit`. `ci` passes only when all of them do, and dev requires it
-along with `workflows` and `secrets`. If you change dev's ruleset in `.github/rulesets/dev.json`,
+Every pull request runs `lint` and `audit`, and whichever of these its changes call for: `unit`
+on the newest Linux and macOS, under Node and Bun side by side; `e2e` on the oldest supported
+ones; `e2e (wsl)` when the sandbox changes; and `build` when what a release ships changes.
+`scripts/changes.sh` decides, and a path it doesn't know runs everything. `ci` passes only when
+every job the change called for did, and dev requires it along with `workflows` and `secrets`. If you change dev's ruleset in `.github/rulesets/dev.json`,
 make the same change on GitHub, then run `sh .github/rulesets/check.sh`.
 
 ## Code Mode's engine

@@ -38,8 +38,13 @@ npm pkg set version="$version"
 host_os=$(uname -s | tr '[:upper:]' '[:lower:]')
 case $(uname -m) in x86_64 | amd64) host_arch=amd64 ;; aarch64 | arm64) host_arch=arm64 ;; *) host_arch=other ;; esac
 
+# bubblewrap takes most of a minute to build, so one already in native/build is kept: CI restores
+# it from a cache keyed by bubblewrap.sh. A release starts without one and always builds it. The
+# version check below catches a kept build that bubblewrap.sh has since moved past.
 mkdir -p native/build
-sh scripts/release/bubblewrap.sh native/build
+if ! { [ -x native/build/ask.bwrap-x64 ] && [ -x native/build/ask.bwrap-arm64 ] && [ -f native/build/ask.sandbox.sources.tar.gz ]; }; then
+    sh scripts/release/bubblewrap.sh native/build
+fi
 for cpu in x64 arm64; do
     case $cpu in x64) triple=x86_64-linux-musl ;; arm64) triple=aarch64-linux-musl ;; esac
     zigcc -target "$triple" -static -s -std=c11 -O2 -Wall -Werror -o "native/build/ask.sandbox-$cpu" native/sandbox.c
