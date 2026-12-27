@@ -15,7 +15,6 @@ set -eu
 unit=false e2e=false build=false wsl=false
 while IFS= read -r path; do
     case "$path" in
-        # test/rules.test.ts reads these wherever they are.
         *.md | docs/* | .opencode/*) unit=true ;;
         scripts/wsl.sh) wsl=true ;;
         test/sandbox/*) unit=true e2e=true wsl=true ;;
@@ -25,7 +24,6 @@ while IFS= read -r path; do
         install.sh) e2e=true build=true ;;
         scripts/release/* | LICENSE) build=true ;;
         .github/workflows/ci.yml) unit=true e2e=true build=true wsl=true ;;
-        # Read by no job here. Guard lints the other workflows, and lint the hooks.
         .github/* | .githooks/* | .editorconfig) ;;
         *) unit=true e2e=true build=true wsl=true ;;
     esac
