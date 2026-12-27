@@ -28,7 +28,10 @@ command=${1:-check}
 if [ "$#" -gt 0 ]; then shift; fi
 case "$command" in
     help | -h | --help) usage ;;
-    setup) bun install --frozen-lockfile ;;
+    setup)
+        bun install --frozen-lockfile
+        git config core.hooksPath .githooks
+        ;;
     check)
         ./x fmt --check
         ./x types
@@ -55,7 +58,7 @@ case "$command" in
             bun test "$@"
         fi
         ;;
-    shell) shellcheck x install.sh scripts/*.sh scripts/release/*.sh .github/rulesets/*.sh .husky/pre-commit .husky/pre-push ;;
+    shell) shellcheck x install.sh scripts/*.sh scripts/release/*.sh .github/rulesets/*.sh .githooks/pre-commit .githooks/pre-push ;;
     workflows) actionlint ;;
     audit) bun audit ;;
     package)
