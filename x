@@ -7,18 +7,18 @@ usage() {
     cat <<'USAGE'
 Usage: ./x <command>
 
-  setup          install the pinned dependencies and the Git hooks
-  check          everything below down to shell; run it before a pull request
-  fmt [--check]  format the TypeScript, or check it without writing
-  types          the typecheck
-  lint           lint the TypeScript; its rules are in bunfig.toml
-  test [file]    the tests, under Node and then Bun; --node or --bun first runs one
-  shell          ShellCheck on every script
-  workflows      actionlint on the GitHub workflows
-  audit          known vulnerabilities in the dependencies (network)
-  package [dir]  build and verify all a release publishes: archives, npm package, formula
-  engine         rebuild Code Mode's bundled QuickJS, src/sandbox/engine.cjs
-  help           show this list
+  setup             install the pinned dependencies and the Git hooks
+  check             everything below down to shell; run it before a pull request
+  format [--check]  format the TypeScript, or check it without writing
+  types             the typecheck
+  lint              lint the TypeScript; its rules are in bunfig.toml
+  test [file]       the tests, under Node and then Bun; --node or --bun first runs one
+  shell             ShellCheck on every script
+  workflows         actionlint on the GitHub workflows
+  audit             known vulnerabilities in the dependencies (network)
+  package [dir]     build and verify all a release publishes: archives, npm package, formula
+  engine            rebuild Code Mode's bundled QuickJS, src/sandbox/engine.cjs
+  help              show this list
 
 With no command, ./x runs check.
 USAGE
@@ -48,14 +48,14 @@ case "$command" in
     check)
         bun_pin
         hooks_hint
-        ./x fmt --check
+        ./x format --check
         ./x types
         ./x lint
         ./x shell
         ./x test
         ;;
     # Only TypeScript: the bundled engine must stay exactly as it was generated and reviewed.
-    fmt) bun fmt "$@" 'src/**/*.ts' 'test/**/*.ts' 'scripts/**/*.ts' ;;
+    format) bun fmt "$@" 'src/**/*.ts' 'test/**/*.ts' 'scripts/**/*.ts' ;;
     types) bun check ;;
     lint) bun lint --max-warnings=0 ;;
     test)
