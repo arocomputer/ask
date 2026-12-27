@@ -86,7 +86,7 @@ Ask's own workflows live in `.opencode/skills/`. OpenCode offers each to the mod
 | [tests](.opencode/skills/tests/SKILL.md) | Write and fix tests under `test/` |
 | [release](.opencode/skills/release/SKILL.md) | Changelog and release rules |
 
-Commands live in `.opencode/commands/`. They are explicit and take `$ARGUMENTS`: `/check`, `/review`, `/learn`, `/writing`, `/unslop` and `/decomment`.
+Commands live in `.opencode/commands/`. They are explicit and take `$ARGUMENTS`: `/check`, `/review`, `/learn`, `/writing`, `/unslop`, `/decomment` and `/optimize`.
 
 The prose commands are adapted from [arocomputer/plugins](https://github.com/arocomputer/plugins) and pstack's unslop by Lauren Tan; see [.opencode/commands/LICENSE](.opencode/commands/LICENSE) for their MIT license and credit.
 
@@ -95,4 +95,12 @@ The prose commands are adapted from [arocomputer/plugins](https://github.com/aro
 What the `/decomment` command needs to know about this repository.
 
 - **What we can't change:** Node.js, Bun, OS sandboxes, external harness CLIs and provider protocols.
+- **Checks:** `./x check`.
+
+## Optimize
+
+What the `/optimize` command needs to know about this repository.
+
+- **Contracts:** the CLI's commands and output, and the requests and replies in `docs/requests.md`.
+- **Benchmarks:** none. Count the processes started and the files read, or time a command.
 - **Checks:** `./x check`.
