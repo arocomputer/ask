@@ -29,8 +29,9 @@ Every pull request runs `lint` and `audit`, and whichever of these its changes c
 - `e2e (wsl)` when the sandbox changes.
 - `build` when what a release ships changes.
 
-`scripts/changes.sh` decides, and a path it doesn't know runs everything. `ci` passes only when
-every job the change called for did, and dev requires it along with `workflows` and `secrets`.
+The `plan` job's rules in `.github/workflows/ci.yml` decide, and a path no rule matches runs
+everything. `ci` passes only when every job the change called for did, and dev requires it along
+with `workflows` and `secrets`.
 If you change dev's ruleset in `.github/rulesets/dev.json`, make the same change on GitHub, then
 run `sh .github/rulesets/check.sh`.
 

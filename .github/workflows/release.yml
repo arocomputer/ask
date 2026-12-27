@@ -99,10 +99,7 @@ jobs:
         with:
           package-manager-cache: false
           node-version: 24
-      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
-        with:
-          bun-version-file: .bun-version
-          no-cache: true
+      - uses: arocomputer/actions/bun@97c77bffe8cd7e0c453698fc49e50a9a204853f3 # bun/v1.1.0
       - uses: arocomputer/actions/release/check@bf3ab39451da38f7d7371b6d68784576f3e83aef # release/check/v1.1.0
         with:
           tag: ${{ github.ref_name }}

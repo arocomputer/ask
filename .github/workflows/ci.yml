@@ -14,45 +14,39 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  # Which jobs this change calls for, so the others are skipped:
-  # scripts/changes.sh has the rules. A run by hand calls for all of them.
-  changes:
+  # Which jobs this change calls for, so the others are skipped. Prose and the
+  # skills run unit, whose tests check their links and front matter. A path no
+  # rule matches, or a run by hand, calls for all of them.
+  plan:
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
     outputs:
-      unit: ${{ steps.plan.outputs.unit }}
-      e2e: ${{ steps.plan.outputs.e2e }}
-      build: ${{ steps.plan.outputs.build }}
-      wsl: ${{ steps.plan.outputs.wsl }}
+      plan: ${{ steps.plan.outputs.plan }}
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-          fetch-depth: 0
       - id: plan
-        env:
-          EVENT: ${{ github.event_name }}
-          BEFORE: ${{ github.event.before }}
-        run: |
-          # A pull request is checked as its merge into dev, whose first parent
-          # is dev. --no-renames lists both sides of a move, so a file moved out
-          # of src still counts. A path of "." is one changes.sh doesn't know,
-          # so it asks for everything.
-          case "$EVENT" in
-            pull_request) git diff --name-only --no-renames HEAD^1 HEAD > "$RUNNER_TEMP/paths" ;;
-            push) git diff --name-only --no-renames "$BEFORE" HEAD > "$RUNNER_TEMP/paths" || echo . > "$RUNNER_TEMP/paths" ;;
-            *) echo . > "$RUNNER_TEMP/paths" ;;
-          esac
-          sh scripts/changes.sh < "$RUNNER_TEMP/paths" > "$RUNNER_TEMP/plan"
-          cat "$RUNNER_TEMP/plan"
-          cat "$RUNNER_TEMP/plan" >> "$GITHUB_OUTPUT"
+        uses: arocomputer/actions/plan@58d8dd137eafb8c6a8a076e2b16f43e65592d3f1 # plan/v1.0.0
+        with:
+          rules: |
+            unit: *.md docs/* .opencode/*
+            wsl: scripts/wsl.sh
+            unit e2e wsl: test/sandbox/*
+            all: src/sandbox/* native/*
+            unit: test/*
+            unit e2e build: src/*
+            e2e build: install.sh
+            build: scripts/release/* LICENSE
+            all: .github/workflows/ci.yml
+            none: .github/* .githooks/* .editorconfig
 
   # Types and the whole suite on the newest Linux and macOS, with a job for each
   # of Node and Bun so the two run side by side.
   unit:
     name: unit (${{ matrix.name }}, ${{ matrix.runtime }})
-    needs: changes
-    if: needs.changes.outputs.unit == 'true'
+    needs: plan
+    if: fromJSON(needs.plan.outputs.plan).unit
     # Fixtures must not inherit runner-global checkout filters (notably Git LFS).
     env:
       GIT_CONFIG_NOSYSTEM: "1"
@@ -75,10 +69,7 @@ jobs:
         with:
           node-version: 24
           package-manager-cache: false
-      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
-        with:
-          bun-version-file: .bun-version
-          no-cache: true
+      - uses: arocomputer/actions/bun@97c77bffe8cd7e0c453698fc49e50a9a204853f3 # bun/v1.1.0
       - run: bun install --frozen-lockfile
       - name: Install Linux sandbox prerequisite
         if: runner.os == 'Linux'
@@ -102,8 +93,8 @@ jobs:
   # sandbox is likeliest to break (Ubuntu 22.04's kernel and bubblewrap, macOS 15).
   e2e:
     name: e2e (${{ matrix.name }})
-    needs: changes
-    if: needs.changes.outputs.e2e == 'true'
+    needs: plan
+    if: fromJSON(needs.plan.outputs.plan).e2e
     # Fixtures must not inherit runner-global checkout filters (notably Git LFS).
     env:
       GIT_CONFIG_NOSYSTEM: "1"
@@ -124,10 +115,7 @@ jobs:
         with:
           node-version: 24
           package-manager-cache: false
-      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
-        with:
-          bun-version-file: .bun-version
-          no-cache: true
+      - uses: arocomputer/actions/bun@97c77bffe8cd7e0c453698fc49e50a9a204853f3 # bun/v1.1.0
       - run: bun install --frozen-lockfile
       - name: Install Linux sandbox prerequisite
         if: runner.os == 'Linux'
@@ -154,8 +142,8 @@ jobs:
   # The sandbox on the WSL Linux filesystem.
   wsl:
     name: e2e (wsl)
-    needs: changes
-    if: needs.changes.outputs.wsl == 'true'
+    needs: plan
+    if: fromJSON(needs.plan.outputs.plan).wsl
     runs-on: windows-2025
     timeout-minutes: 30
     steps:
@@ -185,10 +173,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
-        with:
-          bun-version-file: .bun-version
-          no-cache: true
+      - uses: arocomputer/actions/bun@97c77bffe8cd7e0c453698fc49e50a9a204853f3 # bun/v1.1.0
       # The type-aware rules need the packages' types.
       - run: bun install --frozen-lockfile --ignore-scripts
       - run: ./x format --check
@@ -200,8 +185,8 @@ jobs:
   # requests only read that cache, and a run on dev saves it. package.sh rebuilds
   # one whose stamp doesn't name both. A release never uses the cache.
   build:
-    needs: changes
-    if: needs.changes.outputs.build == 'true'
+    needs: plan
+    if: fromJSON(needs.plan.outputs.plan).build
     runs-on: ubuntu-latest
     timeout-minutes: 30
     env:
@@ -219,10 +204,7 @@ jobs:
         with:
           node-version: 24
           package-manager-cache: false
-      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
-        with:
-          bun-version-file: .bun-version
-          no-cache: true
+      - uses: arocomputer/actions/bun@97c77bffe8cd7e0c453698fc49e50a9a204853f3 # bun/v1.1.0
       - run: bun install --frozen-lockfile
       - id: bwrap
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -254,10 +236,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
-        with:
-          bun-version-file: .bun-version
-          no-cache: true
+      - uses: arocomputer/actions/bun@97c77bffe8cd7e0c453698fc49e50a9a204853f3 # bun/v1.1.0
       - name: Check dependencies for known vulnerabilities
         run: ./x audit
 
@@ -266,21 +245,16 @@ jobs:
   gate:
     name: ci
     if: always()
-    needs: [changes, unit, e2e, wsl, lint, build, audit]
+    needs: [plan, unit, e2e, wsl, lint, build, audit]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions: {}
     steps:
-      - name: Require every job
-        env:
-          NEEDS: ${{ toJSON(needs) }}
-        run: |
-          jq -e '
-            (.changes.outputs // {}) as $plan
-            | def want(job):
-                if $plan[job] == "true" then "success" elif $plan[job] == "false" then "skipped"
-                else error("the plan says nothing about " + job) end;
-            .changes.result == "success" and .lint.result == "success" and .audit.result == "success"
-            and .unit.result == want("unit") and .e2e.result == want("e2e")
-            and .build.result == want("build") and .wsl.result == want("wsl")
-          ' <<< "$NEEDS"
+      - uses: arocomputer/actions/gate@0c465be85be491f9e554bf006414c4132ce57a6b # gate/v1.0.0
+        with:
+          needs: ${{ toJSON(needs) }}
+          jobs: |
+            unit: unit
+            e2e: e2e
+            wsl: wsl
+            build: build
