@@ -22,8 +22,9 @@ See [the sandbox](sandbox.md) and [terminal design](terminal.md) for design deta
 ## CI
 
 Every pull request runs `lint` and `audit`, and whichever of these its changes call for: `unit`
-on the newest Linux and macOS, under Node and Bun side by side; `e2e` on the oldest supported
-ones; `e2e (wsl)` when the sandbox changes; and `build` when what a release ships changes.
+on the newest Linux and macOS, under Node and Bun side by side, for code and for prose, whose
+links the tests check; `e2e` on the oldest supported ones for code; `e2e (wsl)` when the
+sandbox changes; and `build` when what a release ships changes.
 `scripts/changes.sh` decides, and a path it doesn't know runs everything. `ci` passes only when
 every job the change called for did, and dev requires it along with `workflows` and `secrets`. If you change dev's ruleset in `.github/rulesets/dev.json`,
 make the same change on GitHub, then run `sh .github/rulesets/check.sh`.

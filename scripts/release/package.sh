@@ -23,6 +23,9 @@ zigcc() {
     else fail 'needs zig on PATH (or pip install ziglang) to build ask.sandbox'
     fi
 }
+zigversion() {
+    if command -v zig >/dev/null 2>&1; then zig version; else python3 -m ziglang version; fi
+}
 mkdir -p "$out"
 [ -z "$(ls -A "$out")" ] || fail 'output directory must be empty (no stale release assets)'
 out=$(cd "$out" && pwd)
@@ -38,12 +41,16 @@ npm pkg set version="$version"
 host_os=$(uname -s | tr '[:upper:]' '[:lower:]')
 case $(uname -m) in x86_64 | amd64) host_arch=amd64 ;; aarch64 | arm64) host_arch=arm64 ;; *) host_arch=other ;; esac
 
-# bubblewrap takes most of a minute to build, so one already in native/build is kept: CI restores
-# it from a cache keyed by bubblewrap.sh. A release starts without one and always builds it. The
-# version check below catches a kept build that bubblewrap.sh has since moved past.
+# bubblewrap takes most of a minute to build, so a build in native/build is kept when its stamp
+# says this bubblewrap.sh and this Zig made it; CI restores one from its cache. Anything else is
+# rebuilt, and a release starts without one.
 mkdir -p native/build
-if ! { [ -x native/build/ask.bwrap-x64 ] && [ -x native/build/ask.bwrap-arm64 ] && [ -f native/build/ask.sandbox.sources.tar.gz ]; }; then
+stamp="$(sha256sum scripts/release/bubblewrap.sh | cut -d' ' -f1) $(zigversion)"
+if [ "$(cat native/build/ask.bwrap.stamp 2>/dev/null)" != "$stamp" ] ||
+    ! { [ -x native/build/ask.bwrap-x64 ] && [ -x native/build/ask.bwrap-arm64 ] && [ -f native/build/ask.sandbox.sources.tar.gz ]; }; then
+    rm -f native/build/ask.bwrap.stamp
     sh scripts/release/bubblewrap.sh native/build
+    printf '%s\n' "$stamp" > native/build/ask.bwrap.stamp
 fi
 for cpu in x64 arm64; do
     case $cpu in x64) triple=x86_64-linux-musl ;; arm64) triple=aarch64-linux-musl ;; esac
