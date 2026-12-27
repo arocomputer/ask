@@ -9,7 +9,7 @@ or Bun.
 ```sh
 ./x setup                                # dependencies and Git hooks, once per checkout
 ./x check                                # formatting, types, lint, scripts, then the tests under Node and Bun
-./x fmt                                  # format the TypeScript
+./x format                               # format the TypeScript
 ./x test test/cli.test.ts                # one area, under both runtimes
 node --test --test-name-pattern="..." test/cli.test.ts   # one behavior
 bun src/cli.ts doctor                    # run this checkout (node src/cli.ts works too)

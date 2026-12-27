@@ -191,7 +191,7 @@ jobs:
           no-cache: true
       # The type-aware rules need the packages' types.
       - run: bun install --frozen-lockfile --ignore-scripts
-      - run: ./x fmt --check
+      - run: ./x format --check
       - run: ./x lint
       - run: ./x shell
 

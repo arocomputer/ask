@@ -23,7 +23,7 @@ Read `AGENTS.md`, `src/README.md` and the relevant guide under `docs/` first. `s
 ```sh
 ./x setup
 ./x check
-./x fmt
+./x format
 ./x test test/cli.test.ts
 ./x shell
 ./x workflows
