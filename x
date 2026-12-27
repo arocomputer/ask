@@ -24,12 +24,30 @@ With no command, ./x runs check.
 USAGE
 }
 
+# Bun formats, lints and typechecks here, so another version can disagree with CI.
+bun_pin() {
+    want=$(cat .bun-version)
+    have=$(bun --version 2> /dev/null || echo none)
+    [ "$have" = "$want" ] || echo "x: CI uses Bun $want and this is $have, so results can differ." >&2
+}
+# Hooks are installed per clone, so say when a check runs without them.
+hooks_hint() {
+    [ -n "${CI-}" ] || [ "$(git config core.hooksPath 2> /dev/null)" = .githooks ] ||
+        echo "x: this clone's Git hooks aren't installed; run ./x setup." >&2
+}
+
 command=${1:-check}
 if [ "$#" -gt 0 ]; then shift; fi
 case "$command" in
     help | -h | --help) usage ;;
-    setup) bun install --frozen-lockfile ;;
+    setup)
+        bun_pin
+        bun install --frozen-lockfile
+        git config core.hooksPath .githooks
+        ;;
     check)
+        bun_pin
+        hooks_hint
         ./x fmt --check
         ./x types
         ./x lint
@@ -60,7 +78,7 @@ case "$command" in
             if $bun; then bun test "$@"; fi
         fi
         ;;
-    shell) shellcheck x install.sh scripts/*.sh scripts/release/*.sh .github/rulesets/*.sh .husky/pre-commit .husky/pre-push ;;
+    shell) shellcheck x install.sh scripts/*.sh scripts/release/*.sh .github/rulesets/*.sh .githooks/pre-commit .githooks/pre-push ;;
     workflows) actionlint ;;
     audit) bun audit ;;
     package)
