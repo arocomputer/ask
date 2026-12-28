@@ -101,11 +101,13 @@ const serve = "__serve"
 
 /**
  * A confined child that a turn's reads share, since starting one takes far longer than a read.
- * It takes one call at a time and never writes or starts a program. A call that fails to
- * finish ends the child, and the next call starts another.
+ * It takes one call at a time, in the order they came, and never writes or starts a program
+ * itself. A call that fails to finish ends the child, and the next call starts another.
  */
 class Reader {
-  busy = false
+  /** Calls running or waiting their turn. */
+  pending = 0
+  #last: Promise<unknown> = Promise.resolve()
   #child: { process: ReturnType<typeof launch>; sandbox: Sandbox } | undefined
   readonly #dir: string
   readonly #enabled: boolean
@@ -115,8 +117,17 @@ class Reader {
     this.#enabled = enabled
   }
 
-  async run(name: string, args: Args, signal?: AbortSignal): Promise<string> {
-    this.busy = true
+  run(name: string, args: Args, signal?: AbortSignal): Promise<string> {
+    this.pending++
+    const send = () => this.#send(name, args, signal)
+    const reply = this.#last.then(send, send).finally(() => this.pending--)
+    this.#last = reply
+    return reply
+  }
+
+  async #send(name: string, args: Args, signal?: AbortSignal): Promise<string> {
+    // Cancelled while it waited: don't start a child, or end an idle one, for it.
+    if (signal?.aborted) throw new Error(`confined ${name} failed: stopped`)
     try {
       if (!this.#child) {
         const sandbox = await confine(this.#dir, false, this.#enabled)
@@ -131,8 +142,6 @@ class Reader {
     } catch (err) {
       if (err instanceof Unfinished) await this.stop()
       throw err
-    } finally {
-      this.busy = false
     }
   }
 
@@ -210,13 +219,15 @@ function reader(turn: Sandbox, dir: string): Reader {
 
 /**
  * Run a filesystem tool in a credential-filtered child, honoring the turn's confinement choice.
- * Reads share the turn's reader unless it is busy. Git, which can run a repository's own
- * filters, and anything that writes get a child of their own under a policy made for that call.
+ * Reads share the turn's reader, waiting for one another, since a read is far shorter than
+ * starting a child. A search can be long, so one that finds the reader busy gets a child of its
+ * own. Git, which can run a repository's own filters, and anything that writes also get one,
+ * under a policy made for that call.
  */
 async function isolated(tool: Tool, args: Args, ctx: Context): Promise<string> {
   if (ctx.sandbox && reads.includes(tool)) {
     const own = reader(ctx.sandbox, ctx.dir)
-    if (!own.busy) return own.run(tool.name, args, ctx.signal)
+    if (tool !== grep || !own.pending) return own.run(tool.name, args, ctx.signal)
   }
   const sb = await confine(ctx.dir, !tool.readonly, ctx.sandbox?.enabled ?? true)
   try {

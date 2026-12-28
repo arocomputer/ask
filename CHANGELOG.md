@@ -25,6 +25,7 @@ rejects any other shape.
 
 ### Improved
 
+- Files a subagent reads at the same time come back sooner, as they no longer start a process each.
 - The agent skill says where a worktree task's edits are and how to bring them back; run
   `ask install skill` to update it.
 
