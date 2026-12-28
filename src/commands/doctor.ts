@@ -7,7 +7,7 @@ import { fileURLToPath } from "node:url"
 import { find, providers, type Catalog } from "../providers/catalog.ts"
 import { readJSON, type Auth, type Config, type Home } from "../base/home.ts"
 import { catalog, credential } from "../sessions/models.ts"
-import { alive, latest, list, running } from "../sessions/store.ts"
+import { alive, commandLine, latest, list, running } from "../sessions/store.ts"
 import { ago, heading, spinner, style, text } from "../base/term.ts"
 import { harnesses, settings } from "../harnesses/extensions.ts"
 import { broken } from "../harnesses/harness.ts"
@@ -190,14 +190,20 @@ export async function run(h: Home, argv: string[]): Promise<number> {
       : { mark: "warn", name: "Git", detail: "not found", fix: "install git to see what write tasks changed" },
   )
 
-  const ps = await output("ps", ["-p", String(process.pid), "-o", "command="])
+  // Asked the way a wait asks about a worker, so doctor passes exactly where that works.
+  let ps = true
+  try {
+    commandLine(process.pid)
+  } catch {
+    ps = false
+  }
   add(
     ps
       ? { mark: "ok", name: "Processes", detail: "worker identities can be checked" }
       : {
           mark: "fail",
           name: "Processes",
-          detail: "ps is unavailable",
+          detail: "neither /proc nor ps can name a process",
           fix: "install procps on Linux, or restore the system ps command on macOS",
         },
   )

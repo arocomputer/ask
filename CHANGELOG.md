@@ -34,6 +34,7 @@ rejects any other shape.
 ### Fixed
 
 - Ask locks a task's worktree while it runs, so cleaning up worktrees can't remove it midway.
+- `ask doctor` no longer fails on Linux without `ps`, where Ask doesn't need it.
 
 ## v0.1.2 · 2026-12-20
 
