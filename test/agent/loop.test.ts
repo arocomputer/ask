@@ -171,6 +171,7 @@ describe("loop", () => {
       },
     }
     const fake = await serve("chat", [{ calls: [use("gate"), use("gate")] }, { text: "Done." }])
+    const saved: number[] = []
     try {
       const r = await run({
         provider: connect(model("chat", fake.url), "k"),
@@ -178,8 +179,11 @@ describe("loop", () => {
         dir: project(),
         prompt: "Go",
         extra: [gate],
+        onUpdate: (messages) => saved.push(messages.length),
       })
       assert.equal(r.answer, "Done.")
+      // The request, both results in one save, then the answer.
+      assert.deepEqual(saved, [2, 4, 5])
       assert.deepEqual(
         r.messages.filter((m) => m.role === "tool").map((m) => m.output),
         ["open", "open"],

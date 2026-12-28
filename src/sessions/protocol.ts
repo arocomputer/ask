@@ -201,11 +201,16 @@ async function carry(h: Home, r: unknown): Promise<Result[]> {
         throw new Invalid("start takes a list of tasks", '{"start": [{"prompt": "..."}]}')
       const tasks = req.start.map((t, i) => task(t, `start[${i}]`))
       const ready: { t: Task; dir: string; model: string }[] = []
+      // Checking a model loads the whole catalog, so tasks that ask for the same check share it.
+      const models = new Map<string, string>()
       for (const [i, t] of tasks.entries()) {
         const dir = folder(t.dir, `start[${i}]`)
         if (t.worktree && !top(dir))
           throw new Invalid(`start[${i}].worktree needs a git repository, and ${dir} is not in one`)
-        ready.push({ t, dir, model: await chosen(h, t.model, t.tools) })
+        const asked = JSON.stringify([t.model, t.tools !== undefined])
+        const model = models.get(asked) ?? (await chosen(h, t.model, t.tools))
+        models.set(asked, model)
+        ready.push({ t, dir, model })
       }
       const started: Session[] = []
       try {
@@ -353,7 +358,7 @@ async function collect(sessions: Session[], wait: number): Promise<Result[]> {
   const deadline = Date.now() + wait * 1000
   for (;;) {
     let done = 0
-    // Each look at a running turn's worker starts a process, so take one per turn and poll.
+    // Without /proc, each look at a running turn's worker starts ps, so take one per turn and poll.
     sessions = sessions.map((s) => {
       const fresh = reload(s)
       const found = lost(fresh)

@@ -275,21 +275,27 @@ export async function run(o: RunOptions): Promise<RunResult> {
       const result: Message = { role: "tool", id: c.id, name: c.name, output }
       messages.push(result)
       context.push(result)
-      update()
     }
     const outputs: string[] = []
     for (const [n, c] of calls.entries()) {
       if (o.signal?.aborted) return end({ error: { message: "stopped" } }, step)
       outputs.push(together ? together[n] : await one(c, n))
       // What may have changed something is recorded as soon as it returns.
-      if (!reads) keep(c, outputs[n])
+      if (!reads) {
+        keep(c, outputs[n])
+        update()
+      }
     }
     // Reading the same thing again and getting the same thing back is not progress: say so in
     // place of the result, and stop a turn that keeps doing it rather than run to the step limit.
     const same =
       reads && JSON.stringify(asked) === last.calls && outputs.every((output, n) => output === last.outputs[n])
     last = { calls: reads ? JSON.stringify(asked) : "", outputs, repeats: same ? last.repeats + 1 : 0 }
-    if (reads) for (const [n, c] of calls.entries()) keep(c, same ? repeated : outputs[n])
+    // Reads finished together are saved together: each save rewrites the whole transcript.
+    if (reads) {
+      for (const [n, c] of calls.entries()) keep(c, same ? repeated : outputs[n])
+      update()
+    }
     if (last.repeats >= maxRepeats)
       return end(
         {

@@ -20,8 +20,9 @@ folder stay readable to its commands.
 
 - **Reads.** `read`, `list` and `grep` share one process for a turn, because starting it takes about
   80 ms and the sandbox only about 3. The process handles one call at a time. It exits when
-  the turn ends or a read is cancelled or times out. A read that starts while the process is
-  busy gets its own process. So does `git`, which can run a repository's filters.
+  the turn ends or a read is cancelled or times out. A `read` or `list` that starts while the
+  process is busy waits for it. A `grep` gets its own process then, since a search can be long,
+  and so does `git`, which can run a repository's filters.
 - **Writes and commands.** Each runs in its own process. Read-only tools can't write to the
   task's folder.
 - **Code Mode.** Scripts run in a QuickJS child with no files, network, timers or host objects,

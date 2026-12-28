@@ -69,9 +69,10 @@ On Linux, keep both helper executables beside `ask` and retain the source/licens
 
 ## System requirements
 
-Git lets Ask create worktrees and report changed files. The system `ps` command
-(`procps` on minimal Linux images) lets Ask identify workers before stopping or
-restarting them. Ask refuses to guess when it can't verify a worker.
+Git lets Ask create worktrees and report changed files. Ask identifies workers before stopping
+or restarting them, from `/proc` on Linux and with the system `ps` command where there is none
+(`ask doctor` checks for `ps`, which `procps` provides on minimal Linux images). Ask refuses to
+guess when it can't verify a worker.
 
 macOS uses Seatbelt. Linux needs Landlock and working unprivileged user namespaces.
 Linux releases include `ask.sandbox` and a static, non-setuid copy of bubblewrap
