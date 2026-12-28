@@ -1,4 +1,6 @@
 import assert from "node:assert/strict"
+import { spawn } from "node:child_process"
+import { once } from "node:events"
 import { mkdtempSync, utimesSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
@@ -38,6 +40,35 @@ describe("sessions", () => {
     } finally {
       if (path === undefined) delete process.env.PATH
       else process.env.PATH = path
+    }
+  })
+
+  test("another worker is verified from /proc, without ps", { skip: process.platform !== "linux" }, async () => {
+    const s = create(home(mkdtempSync(join(tmpdir(), "ask-sessions-"))), tmpdir(), {
+      prompt: "x",
+      model: "p/m",
+      write: false,
+      timeout: 60,
+    })
+    const other = spawn(process.execPath, [
+      "-e",
+      "console.log(1); setInterval(() => {}, 1000)",
+      "--",
+      "__worker",
+      s.folder,
+    ])
+    const path = process.env.PATH
+    try {
+      // Its first output: "spawn" can come before the child's own command line replaces ours in /proc.
+      await once(other.stdout, "data")
+      lock(s, other.pid)
+      process.env.PATH = "/nonexistent"
+      assert.equal(worker(s), other.pid)
+      assert.equal(worker({ ...s, folder: `${s.folder}x` }), undefined)
+    } finally {
+      if (path === undefined) delete process.env.PATH
+      else process.env.PATH = path
+      other.kill()
     }
   })
 })

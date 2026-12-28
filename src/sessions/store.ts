@@ -5,7 +5,7 @@
 
 import { execFileSync } from "node:child_process"
 import { randomInt } from "node:crypto"
-import { mkdirSync, readdirSync, rmSync, statSync } from "node:fs"
+import { mkdirSync, readdirSync, readFileSync, rmSync, statSync } from "node:fs"
 import { join } from "node:path"
 import { readJSON, writeJSON, type Home } from "../base/home.ts"
 import type { Failure } from "../agent/loop.ts"
@@ -254,6 +254,15 @@ export function claim(s: Session): boolean {
   }
 }
 
+/** A process's arguments as one line: from /proc where there is one, else from ps. Throws if neither can. */
+function commandLine(pid: number): string {
+  // Every wait asks this several times a second, so don't start a process where a read will do.
+  try {
+    return readFileSync(`/proc/${pid}/cmdline`, "utf8").replaceAll("\0", " ")
+  } catch {}
+  return execFileSync("ps", ["-p", String(pid), "-o", "command="], { stdio: ["ignore", "pipe", "ignore"] }).toString()
+}
+
 /** The pid of the live worker for this session, if any: alive and still running this session. */
 export function worker(s: Session): number | undefined {
   const pid = readJSON<{ pid?: number }>(join(s.folder, "lock"), {}).pid
@@ -265,17 +274,14 @@ export function worker(s: Session): number | undefined {
     if ((err as NodeJS.ErrnoException).code !== "EPERM") return undefined
   }
   try {
-    const command = execFileSync("ps", ["-p", String(pid), "-o", "command="], {
-      stdio: ["ignore", "pipe", "ignore"],
-    }).toString()
-    return command.trimEnd().endsWith(` __worker ${s.folder}`) ? pid : undefined
+    return commandLine(pid).trimEnd().endsWith(` __worker ${s.folder}`) ? pid : undefined
   } catch {
     try {
       process.kill(pid, 0)
     } catch (err) {
       if ((err as NodeJS.ErrnoException).code === "ESRCH") return undefined
     }
-    // Fail closed if ps is unavailable: do not duplicate a possibly live worker.
+    // Fail closed if neither /proc nor ps can tell: do not duplicate a possibly live worker.
     throw new Error(`cannot verify worker ${pid}; ensure ps is installed before resuming or stopping ${s.id}`)
   }
 }

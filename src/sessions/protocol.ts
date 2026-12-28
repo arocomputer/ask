@@ -353,7 +353,7 @@ async function collect(sessions: Session[], wait: number): Promise<Result[]> {
   const deadline = Date.now() + wait * 1000
   for (;;) {
     let done = 0
-    // Each look at a running turn's worker starts a process, so take one per turn and poll.
+    // Without /proc, each look at a running turn's worker starts ps, so take one per turn and poll.
     sessions = sessions.map((s) => {
       const fresh = reload(s)
       const found = lost(fresh)
