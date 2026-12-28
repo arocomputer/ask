@@ -255,7 +255,7 @@ export function claim(s: Session): boolean {
 }
 
 /** A process's arguments as one line: from /proc where there is one, else from ps. Throws if neither can. */
-function commandLine(pid: number): string {
+export function commandLine(pid: number): string {
   // Every wait asks this several times a second, so don't start a process where a read will do.
   try {
     return readFileSync(`/proc/${pid}/cmdline`, "utf8").replaceAll("\0", " ")

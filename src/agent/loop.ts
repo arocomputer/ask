@@ -1,7 +1,7 @@
 // ask's agent loop: send the conversation to a provider, run the tools the model calls, feed
 // back their results, and stop at a final answer or a limit. The model calls the tools
 // directly, or, with `code`, writes scripts over them (Code Mode). The transcript is the record
-// of everything the model saw: `onUpdate` hears it after every model turn and every result.
+// of everything the model saw: `onUpdate` hears it after every model turn and every result, or once for results read together.
 // `onAction` hears what a script did, which the transcript doesn't hold.
 
 import { overflowed, ProviderError, type Message, type Provider, type Usage } from "../providers/client.ts"
