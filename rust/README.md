@@ -4,8 +4,8 @@ Ask rebuilt as a small runtime that hosts embed. The plan and the reasons are in
 [`rework/`](../rework/README.md); the protocol is [`rework/protocol.md`](../rework/protocol.md).
 
 ```sh
-cargo test                 # 42 tests; the fenced ones skip where there is no bubblewrap or Landlock
-cargo clippy --all-targets -- -D warnings
+../x rust                  # format check, clippy and the tests, as CI runs them
+cargo test                 # the fenced tests skip where there is no bubblewrap or Landlock
 cargo build --release      # target/release/ask
 ```
 
@@ -20,7 +20,8 @@ echo '{"start": [{"name": "look", "prompt": "What is here?", "model": "script//t
 `ASK_HOME` keeps it apart from an installed ask; its files go in `$ASK_HOME/runtime`.
 `ask serve` holds a connection open and is sent events. `ASK_IDLE` is how many seconds the
 runtime stays up with nothing to do (60), `ASK_TIMEOUT` a turn's default time (900) and
-`ASK_MODEL` the model of a task that names none.
+`ASK_MODEL` the model of a task that names none. A task is forgotten, with its log, patch and copy,
+`ASK_KEEP` days after its last turn ended (30).
 
 ## Layout
 

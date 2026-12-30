@@ -724,6 +724,19 @@ pub(crate) mod tests {
         dir.canonicalize().unwrap()
     }
 
+    /// Whether the tests that need the fence can run. With ASK_REQUIRE_FENCE set, as in CI, a
+    /// missing fence fails the test instead of skipping it.
+    pub(crate) fn fenced() -> bool {
+        match Fence::find() {
+            Ok(_) => true,
+            Err(why) => {
+                assert!(std::env::var_os("ASK_REQUIRE_FENCE").is_none(), "{why}");
+                eprintln!("no fence here ({why}); skipped");
+                false
+            }
+        }
+    }
+
     pub(crate) fn context(dir: &Path, write: bool) -> Context {
         let scratch = temp("scratch");
         Context {
@@ -825,8 +838,8 @@ pub(crate) mod tests {
 
     #[tokio::test]
     async fn shell_reports_the_exit_and_a_time_limit_ends_the_whole_group() {
-        if Fence::find().is_err() {
-            return eprintln!("no fence here; skipped");
+        if !fenced() {
+            return;
         }
         let dir = temp("shell");
         let ctx = context(&dir, true);

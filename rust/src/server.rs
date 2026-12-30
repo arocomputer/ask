@@ -48,7 +48,8 @@ pub async fn serve(settings: Settings, idle: Duration) -> Result<(), String> {
     let _ = std::fs::remove_file(home.socket());
     let listener = UnixListener::bind(home.socket()).map_err(|e| format!("{}: {e}", home.socket().display()))?;
     let runtime = Runtime::open(settings)?;
-    let mut quiet = tokio::time::Instant::now();
+    runtime.sweep();
+    let (mut quiet, mut swept) = (tokio::time::Instant::now(), tokio::time::Instant::now());
     loop {
         tokio::select! {
             accepted = listener.accept() => {
@@ -58,6 +59,10 @@ pub async fn serve(settings: Settings, idle: Duration) -> Result<(), String> {
                 quiet = tokio::time::Instant::now();
             }
             _ = tokio::time::sleep(Duration::from_millis(200).min(idle)) => {
+                if swept.elapsed() >= Duration::from_secs(3600) {
+                    runtime.sweep();
+                    swept = tokio::time::Instant::now();
+                }
                 if !runtime.idle() {
                     quiet = tokio::time::Instant::now();
                 } else if quiet.elapsed() >= idle {

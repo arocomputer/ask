@@ -67,6 +67,7 @@ async fn main() -> ExitCode {
                 model: std::env::var("ASK_MODEL").ok(),
                 backoff: Duration::from_secs(1),
                 timeout: seconds("ASK_TIMEOUT", 900.0),
+                keep: Duration::from_secs_f64(seconds("ASK_KEEP", 30.0) * 86_400.0),
             };
             match server::serve(settings, Duration::from_secs_f64(seconds("ASK_IDLE", 60.0))).await {
                 Ok(()) => ExitCode::SUCCESS,

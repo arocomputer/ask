@@ -41,6 +41,8 @@ pub struct Settings {
     pub backoff: Duration,
     /// Seconds a turn may take when it sets neither a timeout nor a deadline.
     pub timeout: f64,
+    /// How long a task is kept after its last turn ended.
+    pub keep: Duration,
 }
 
 /// How often the runtime restarts a turn it found unfinished before calling it lost.
@@ -368,6 +370,31 @@ impl Runtime {
             },
         );
         (Connection { runtime: self.clone(), id }, lines)
+    }
+
+    /// Forgets every task whose last turn ended longer ago than the settings keep one: its log,
+    /// its patch and its copy. Returns how many went.
+    pub fn sweep(&self) -> usize {
+        let keep = self.0.settings.keep;
+        let age = |task: &Task| {
+            std::fs::metadata(task.folder.join("log.jsonl"))
+                .and_then(|m| m.modified())
+                .ok()
+                .and_then(|at| at.elapsed().ok())
+        };
+        let mut tasks = self.0.tasks.lock().unwrap();
+        let old: Vec<(String, String)> = tasks
+            .iter()
+            .filter(|(_, t)| !t.running() && age(t).is_some_and(|age| age > keep))
+            .map(|(key, _)| key.clone())
+            .collect();
+        for key in &old {
+            let Some(task) = tasks.remove(key) else { continue };
+            let _ = std::fs::remove_dir_all(&task.folder);
+            // The conversation's folder goes with its last task; a folder that still holds one stays.
+            let _ = task.folder.parent().map(std::fs::remove_dir);
+        }
+        old.len()
     }
 
     /// Nothing is connected and nothing runs, so the process may exit.
@@ -1021,6 +1048,7 @@ mod tests {
             model: Some("test/m".into()),
             backoff: Duration::from_millis(1),
             timeout: 60.0,
+            keep: Duration::from_secs(3600),
         }
     }
 
@@ -1339,6 +1367,43 @@ mod tests {
         };
         assert!(r.system.contains("# Your role\n\nReview for races.") && r.tools == ["read", "grep"]);
         assert_eq!(s.tools, ["list"]);
+    }
+
+    #[tokio::test]
+    async fn a_task_is_forgotten_once_it_has_been_finished_long_enough() {
+        let (home, dir) = (temp("home"), temp("project"));
+        let script = Arc::new(Script::new(vec![
+            says("done"),
+            Line {
+                delay: 60_000,
+                ..says("late")
+            },
+        ]));
+        let runtime = Runtime::open(Settings {
+            keep: Duration::ZERO,
+            ..settings(&home, &script)
+        })
+        .unwrap();
+        let (connection, lines) = runtime.connect(dir, "talk".into());
+        let mut client = Client {
+            connection,
+            lines,
+            events: Vec::new(),
+            sent: 0,
+        };
+        client.ask(json!({"start": [{"name": "old", "prompt": "x"}], "wait": 20})).await;
+        client.ask(json!({"start": [{"name": "busy", "prompt": "x"}]})).await;
+        tokio::time::sleep(Duration::from_millis(20)).await;
+        let folder = Home(home).task("talk", "old");
+        assert!(folder.join("log.jsonl").exists());
+        assert_eq!(runtime.sweep(), 1);
+        // The finished one is gone from disk and from the list; the running one is left alone.
+        assert!(!folder.exists() && folder.parent().unwrap().exists());
+        let listed = client.ask(json!({"list": {}})).await;
+        assert_eq!(
+            listed["tasks"].as_array().unwrap().iter().map(|t| &t["name"]).collect::<Vec<_>>(),
+            [&json!("busy")]
+        );
     }
 
     /// A task's log as a runtime that died mid-turn would leave it.

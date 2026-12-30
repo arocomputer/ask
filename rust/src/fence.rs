@@ -200,9 +200,10 @@ mod tests {
 
     #[tokio::test]
     async fn a_fenced_command_writes_only_where_it_may_and_has_no_network() {
-        let Ok(fence) = Fence::find() else {
-            return eprintln!("no fence here; skipped");
-        };
+        if !crate::tools::tests::fenced() {
+            return;
+        }
+        let fence = Fence::find().unwrap();
         let root = crate::tools::tests::temp("fence");
         let (dir, scratch, other) = (root.join("dir"), root.join("scratch"), root.join("other"));
         for d in [&dir, &scratch, &other] {

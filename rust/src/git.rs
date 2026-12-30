@@ -319,8 +319,8 @@ pub(crate) mod tests {
 
     #[tokio::test]
     async fn keeps_a_committed_environment_file_out_of_what_it_prints() {
-        if Fence::find().is_err() {
-            return eprintln!("no fence here; skipped");
+        if !crate::tools::tests::fenced() {
+            return;
         }
         let dir = temp("git");
         git(&dir, &["init", "-q", "-b", "main"]);

@@ -13,6 +13,7 @@ Usage: ./x <command>
   types             the typecheck
   lint              lint the TypeScript; its rules are in bunfig.toml
   test [file]       the tests, under Node and then Bun; --node or --bun first runs one
+  rust              the Rust runtime in rust/: format, clippy and its tests
   shell             ShellCheck on every script
   workflows         actionlint on the GitHub workflows
   audit             known vulnerabilities in the dependencies (network)
@@ -53,6 +54,7 @@ case "$command" in
         ./x lint
         ./x shell
         ./x test
+        ./x rust
         ;;
     # Only TypeScript: the bundled engine must stay exactly as it was generated and reviewed.
     format) bun fmt "$@" 'src/**/*.ts' 'test/**/*.ts' 'scripts/**/*.ts' ;;
@@ -77,6 +79,14 @@ case "$command" in
             done
             if $bun; then bun test "$@"; fi
         fi
+        ;;
+    rust)
+        # Test repositories must not pick up the user's Git filters or hooks.
+        export GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null
+        cd rust
+        cargo fmt --check
+        cargo clippy --all-targets --quiet -- -D warnings
+        cargo test --quiet
         ;;
     shell) shellcheck x install.sh scripts/*.sh scripts/release/*.sh .github/rulesets/*.sh .githooks/pre-commit .githooks/pre-push ;;
     workflows) actionlint ;;

@@ -89,6 +89,23 @@ jobs:
             exit 1
           fi
 
+  # The Rust runtime in rust/. Linux only until its fence is ported to macOS.
+  rust:
+    name: rust
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      # A runner where the fence can't be set up must fail, not skip the tests that need it.
+      ASK_REQUIRE_FENCE: "1"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install Linux sandbox prerequisite
+        run: sudo apt-get update && sudo apt-get install -y bubblewrap
+      - run: rustup update stable && rustup default stable
+      - run: ./x rust
+
   # Ask as people install it, on the oldest Linux and macOS it supports, where the
   # sandbox is likeliest to break (Ubuntu 22.04's kernel and bubblewrap, macOS 15).
   e2e:
