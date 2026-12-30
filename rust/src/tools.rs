@@ -620,7 +620,7 @@ async fn keep(mut from: impl AsyncRead + Unpin) -> Kept {
 }
 
 /// A command's whole process group, killed when this is dropped so nothing it started lives on.
-struct Group(i32);
+pub(crate) struct Group(pub(crate) i32);
 
 impl Group {
     fn signal(&self, signal: i32) {

@@ -1,6 +1,7 @@
 //! The Rust runtime of Ask, in progress. See `rework/README.md` for the plan.
 
 pub mod agent;
+pub mod claude;
 pub mod fence;
 pub mod fetch;
 pub mod git;

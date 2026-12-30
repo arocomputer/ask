@@ -9,6 +9,7 @@
 
 use crate::{
     agent::{self, Finish, Host, Job},
+    claude,
     fence::Fence,
     model::{Boxed, Call, Message, Model, Spec},
     prompt,
@@ -100,6 +101,8 @@ struct Live {
     restarts: u32,
     /// Milliseconds since 1970 that the turn's deadline and timeout count from.
     since: u64,
+    /// The Claude Code session behind the task's `claude/` turns, once one has run.
+    session: Option<String>,
     /// Host tool calls waiting for their `result`, with the link each was sent to.
     waiting: HashMap<String, (u64, oneshot::Sender<Result<String, String>>)>,
 }
@@ -309,6 +312,7 @@ impl Runtime {
                     }
                     live.events.push(event);
                 }
+                Record::Session { id } => live.session = Some(id),
                 Record::Queued { prompt } => live.queued.push(prompt),
                 Record::Taken => live.queued.clear(),
                 Record::Resumed { asked: true, at } => (live.since, live.restarts, live.finish, live.running) = (at, 0, None, true),
@@ -417,6 +421,17 @@ impl Runtime {
                 Some("list shows the tasks there are".into()),
             )
         })
+    }
+
+    /// Whether a task can be given this model: a `claude/` one needs Claude Code installed,
+    /// any other has to resolve.
+    fn known(&self, model: &str) -> Result<(), String> {
+        if model.starts_with("claude/") {
+            return claude::command()
+                .map(|_| ())
+                .ok_or_else(|| "Claude Code isn't installed".to_string());
+        }
+        (self.0.settings.resolve)(model).map(|_| ())
     }
 
     /// Logs an event if it is one a replay needs, then pushes it to the listening connections.
@@ -538,7 +553,6 @@ impl Runtime {
         scratch: &Path,
     ) -> Result<(Finish, Result<Option<protocol::Patch>, String>), Error> {
         let settings = &self.0.settings;
-        let model = (settings.resolve)(&pinned.model).map_err(|why| refuse(Code::UnknownModel, why, None))?;
         let mut copied = task.live.lock().unwrap().copied.clone();
         if pinned.write && copied.is_none() {
             let (dir, to) = (task.dir.clone(), task.folder.join("copy"));
@@ -579,6 +593,50 @@ impl Runtime {
             let left = (since as f64 + seconds * 1000.0 - store::now() as f64).max(0.0);
             tokio::time::Instant::now() + Duration::from_millis(left as u64)
         };
+        if let Some(name) = pinned.model.strip_prefix("claude/") {
+            let (session, resume, earlier, asked) = {
+                let mut live = task.live.lock().unwrap();
+                let resume = live.session.is_some();
+                let session = live.session.get_or_insert_with(claude::session).clone();
+                if !resume {
+                    task.log.append(&Record::Session { id: session.clone() }, true);
+                }
+                // Where this turn's own prompt sits; after it comes work the turn already did.
+                let at = live.messages.iter().rposition(|m| matches!(m, Message::User { .. })).unwrap_or(0);
+                let worked = live.messages.len() > at + 1;
+                let earlier = if resume { None } else { claude::history(&live.messages[..at]) };
+                (session, resume, earlier, (!(resume && worked)).then(|| pinned.prompt.clone()))
+            };
+            let schema = pinned.schema.clone().map(serde_json::Value::from);
+            let run = claude::Run {
+                dir: &dir,
+                model: name,
+                effort: pinned.effort.as_deref(),
+                write: pinned.write,
+                schema: schema.as_ref(),
+                role: pinned.role.as_deref(),
+                session: &session,
+                resume,
+                stop: &stop,
+                timeout: after(pinned.timeout),
+            };
+            let finish = claude::run(
+                &run,
+                asked.as_deref(),
+                earlier,
+                &Bridge {
+                    runtime: self.clone(),
+                    task: task.clone(),
+                },
+            )
+            .await;
+            let patch = match &copied {
+                Some(copied) => workspace::patch(copied, scratch, &task.folder.join("patch")).await,
+                None => Ok(None),
+            };
+            return Ok((finish, patch));
+        }
+        let model = (settings.resolve)(&pinned.model).map_err(|why| refuse(Code::UnknownModel, why, None))?;
         let job = Job {
             model,
             // What the provider calls it: `openai/gpt-5` is `gpt-5` there.
@@ -916,7 +974,9 @@ impl Connection {
             let role = role.as_ref();
             let model = task.turn.model.or(role.and_then(|r| r.model.clone())).or(settings.model.clone());
             let model = model.ok_or_else(|| refuse(Code::UnknownModel, format!("{here} names no model and no default is set"), None))?;
-            (settings.resolve)(&model).map_err(|why| refuse(Code::UnknownModel, format!("{here}.model: {why}"), None))?;
+            runtime
+                .known(&model)
+                .map_err(|why| refuse(Code::UnknownModel, format!("{here}.model: {why}"), None))?;
             let deadline = task.turn.deadline;
             let pinned = Pinned {
                 turn: 0,
@@ -995,7 +1055,9 @@ impl Connection {
             live.pinned.clone().expect("a task has had a turn")
         };
         let model = send.turn.model.unwrap_or(last.model);
-        (settings.resolve)(&model).map_err(|why| refuse(Code::UnknownModel, format!("send.model: {why}"), None))?;
+        self.runtime
+            .known(&model)
+            .map_err(|why| refuse(Code::UnknownModel, format!("send.model: {why}"), None))?;
         let deadline = send.turn.deadline;
         // The model, effort, tools and role carry over; permission to write has to be given again.
         let pinned = Pinned {

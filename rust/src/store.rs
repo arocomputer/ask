@@ -133,6 +133,10 @@ pub enum Record {
     Event {
         event: Event,
     },
+    /// The Claude Code session that backs the task's `claude/` turns.
+    Session {
+        id: String,
+    },
     /// A follow-up sent while a turn ran, waiting for the loop to take it.
     Queued {
         prompt: String,
