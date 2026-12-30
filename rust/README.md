@@ -9,7 +9,8 @@ cargo test                 # the fenced tests skip where there is no bubblewrap 
 cargo build --release      # target/release/ask
 ```
 
-It reaches no model provider yet. A model is a script of written replies:
+It reaches no model provider yet. A model is a script of written replies, or `claude/MODEL`,
+which runs the task on your own installed Claude Code:
 
 ```sh
 echo '[{"calls": [{"name": "list", "input": {}}]}, {"text": "done"}]' > /tmp/script.json
@@ -33,8 +34,9 @@ runtime stays up with nothing to do (60), `ASK_TIMEOUT` a turn's default time (9
 | `store.rs` | A task's append-only log |
 | `agent.rs` | The loop: one turn against a model |
 | `model.rs` | The one interface to a model, and the scripted model |
-| `tools.rs`, `git.rs` | The tools a model may call |
-| `fence.rs` | The fence around commands (Linux) |
+| `tools.rs`, `git.rs`, `fetch.rs`, `search.rs` | The tools a model may call |
+| `claude.rs` | The Claude Code engine, for `claude/MODEL` tasks |
+| `fence.rs` | The fence around commands: Linux, and macOS not yet run on a Mac |
 | `workspace.rs` | A write task's copy and its patch |
 | `roles.rs`, `prompt.rs`, `schema.rs`, `stop.rs` | Roles, the system prompt, the answer check, the stop flag |
 

@@ -320,9 +320,10 @@ mod tests {
             std::fs::create_dir_all(d).unwrap();
         }
         let script = format!(
-            "echo in > a.txt; echo out > {}/b.txt 2>/dev/null; echo $HOME; cat /proc/net/dev | wc -l; test -z \"$SSH_AUTH_SOCK$ANTHROPIC_API_KEY\" && echo clean",
+            "echo in > a.txt; echo out > {0}/b.txt 2>/dev/null; cat {0}/s.txt 2>/dev/null || echo unread; echo $HOME; cat /proc/net/dev | wc -l; test -z \"$SSH_AUTH_SOCK$ANTHROPIC_API_KEY\" && echo clean",
             other.display()
         );
+        std::fs::write(other.join("s.txt"), "outside").unwrap();
         let out = fence
             .command(&dir, &scratch, true, &[], &["/bin/sh", "-c", &script])
             .env("ANTHROPIC_API_KEY", "")
@@ -333,7 +334,10 @@ mod tests {
         assert!(dir.join("a.txt").exists(), "{text} {}", String::from_utf8_lossy(&out.stderr));
         assert!(!other.join("b.txt").exists());
         assert!(
-            text.contains(&format!("{}/home", scratch.display())) && text.contains("clean"),
+            text.contains(&format!("{}/home", scratch.display()))
+                && text.contains("clean")
+                && text.contains("unread")
+                && !text.contains("outside"),
             "{text}"
         );
         // Only the loopback device is in a fresh network namespace: two header lines and `lo`.

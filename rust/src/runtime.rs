@@ -426,7 +426,13 @@ impl Runtime {
     /// Whether a task can be given this model: a `claude/` one needs Claude Code installed,
     /// any other has to resolve.
     fn known(&self, model: &str) -> Result<(), String> {
-        if model.starts_with("claude/") {
+        if let Some(name) = model.strip_prefix("claude/") {
+            // The name becomes an argument to Claude Code, so it must not read as a flag.
+            if !name.starts_with(|c: char| c.is_ascii_alphanumeric())
+                || !name.chars().all(|c| c.is_ascii_alphanumeric() || "._:[]-".contains(c))
+            {
+                return Err(format!("{name} is not a model name"));
+            }
             return claude::command()
                 .map(|_| ())
                 .ok_or_else(|| "Claude Code isn't installed".to_string());
@@ -1199,6 +1205,16 @@ mod tests {
         assert_eq!(again["tasks"][0]["answer"], "7341");
         assert_eq!(bench.script.seen().len(), 2);
         assert_eq!(client.ask(json!({"show": "other"})).await["error"]["code"], "unknown_task");
+    }
+
+    #[tokio::test]
+    async fn a_claude_model_whose_name_reads_as_a_flag_is_refused() {
+        let bench = bench(vec![]);
+        let mut client = bench.client();
+        for name in ["claude/--dangerously-skip-permissions", "claude/", "claude/a b"] {
+            let refused = client.ask(json!({"start": [{"name": "x", "prompt": "p", "model": name}]})).await;
+            assert_eq!(refused["error"]["code"], "unknown_model", "{name}: {refused}");
+        }
     }
 
     #[tokio::test]

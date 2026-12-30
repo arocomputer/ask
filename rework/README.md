@@ -186,8 +186,9 @@ one trait (`rust/src/model.rs`). Until `aroai` exists, a model is a script of wr
 | Process | `server.rs`, `main.rs` | One runtime per user on a Unix socket, started on demand, gone when idle; `ask` and `ask serve` are thin clients |
 | Log | `store.rs` | One append-only log per task; nothing is rewritten |
 | Loop | `agent.rs` | Calls, retries, the deadline, the schema check, interrupted calls marked unknown |
-| Tools | `tools.rs`, `git.rs` | `read`, `list`, `grep`, `write`, `edit`, `shell` and read-only `git`, ported with their limits |
-| Fence | `fence.rs` | bubblewrap and `ask.sandbox` on Linux; no unfenced mode |
+| Tools | `tools.rs`, `git.rs`, `fetch.rs`, `search.rs` | `read`, `list`, `grep`, `write`, `edit`, `shell`, read-only `git`, `fetch` and search, ported with their limits |
+| Fence | `fence.rs` | bubblewrap and `ask.sandbox` on Linux, Seatbelt on macOS (not yet run on a Mac); no unfenced mode |
+| Engine | `claude.rs` | A `claude/MODEL` task runs on the user's own Claude Code instead of ask's loop |
 | Copy | `workspace.rs` | A write task's copy of its folder, and the patch out of it |
 | Roles | `roles.rs` | Ask's own, `.claude/agents` and `.opencode/agents` |
 
@@ -217,17 +218,35 @@ Decided while building; this settles "workspace in, patch out".
   `git apply`. Ask doesn't apply it.
 - `write` and `edit` refuse paths inside `.git`. Ask's own Git calls in the copy run behind the
   fence, because a task with a shell could have changed the copy's Git settings.
-- A follow-up works in the same copy. Copies are never cleaned up yet.
+- A follow-up works in the same copy. A copy goes when its task is forgotten.
 
 ### Not built, and why
 
 - **Model providers, sign-in, the catalog.** They are `aroai`.
 - **Compaction, the step limit, the model profile.** They need context sizes from the catalog.
-- **`fetch` and search.** Not started.
-- **macOS fence.** Only Linux is ported, so on macOS there is no `shell` and no `git` tool.
-- **The Claude Code wrapper as an engine.** Not started.
-- **Cleanup.** No retention for logs or copies.
-- **CI.** `./x check` doesn't run `cargo test` yet.
+- **A run on a Mac.** The macOS fence is ported and its profile unit-tested, but it has never
+  run on macOS. Its CI job reports without failing the workflow until it has passed once.
+- **Question-focused `fetch`.** It needed a helper model; `fetch` returns the page.
+
+### Added 2026-12-29
+
+- **`fetch` and search** (`fetch.rs`, `search.rs`). Same rules as before: resolve once, every
+  address public, connect to the checked address, check each redirect. Both ran against the real
+  web once. They add `reqwest` with rustls; the stripped binary went from 4.0 MB to 9.3 MB.
+- **The Claude Code engine** (`claude.rs`). `"model": "claude/haiku"` runs the task on the
+  installed Claude Code, restricted as before. One Claude session backs a task; a follow-up
+  resumes it. A write task runs in ask's copy, inside Claude Code's own sandbox, and returns a
+  patch like any other. Ran for real: a read-only task and a write task.
+- **The macOS fence.** A Seatbelt profile from the same read and write lists as Linux. It has no
+  protected-path rules, because a task only ever writes its copy.
+- **The Codex plugin** ([codex/](codex/)): one tool, `task`. A call starts a named task and
+  waits; naming the task again is a follow-up. It runs `ask` once per request, so it holds no
+  connection. Ran with Codex 0.179.0: start and follow-up both answered. Codex refuses a
+  plugin's tool in `codex exec` unless the tool is approved in config
+  (`default_tools_approval_mode = "approve"`). The plugin manifest itself was not installed;
+  the tool was loaded through config.
+- **Retention and CI.** Tasks are forgotten after `ASK_KEEP` days; `./x check` and CI run the
+  Rust checks.
 
 ### Differences from the TypeScript version worth knowing
 
@@ -441,16 +460,16 @@ I ran this audit through ask itself: seven read-only tasks in one `start`.
 - [ ] Port `ai` to Rust (`aroai`), then write the adapter behind `rust/src/model.rs`.
 - [ ] Compaction, the step limit and the model profile, once the catalog gives context sizes.
 - [ ] Look at both prototypes in the terminal UIs: OpenCode's tool rows and child sessions, Claude Code's agent panel.
-- [ ] Codex: a plugin with a tool is the only route; decide its shape.
-- [ ] macOS fence. `fetch` and search. The Claude Code wrapper as an engine.
-- [ ] Retention: remove old logs and copies.
-- [ ] Run `cargo test` from `./x check` and in CI.
-- [ ] Go through [behaviors.md](behaviors.md) and port or drop each one.
-- [ ] Fix the other checked bugs in the TypeScript version, the timeout that restarts first.
+- [ ] Run the macOS fence on a Mac, then make its CI job required.
+- [ ] Install the Codex plugin from its manifest, and try it in Codex's terminal UI.
+- [ ] Push `opencode/secret-git-wait` (five TypeScript fixes) once the owner says so.
 
 Done: the protocol ([protocol.md](protocol.md), draft 2), both prototypes ([provider.ts](provider.ts),
-[mod.js](mod.js)), the Rust runtime without providers, how a write task works, the behavior list,
-and the `.env` and infinite `wait` fixes (branch `opencode/secret-git-wait`).
+[mod.js](mod.js)), the Rust runtime without providers, how a write task works, the behavior list
+gone through, `fetch` and search, the Claude Code engine, the macOS fence (unrun), the Codex
+plugin, retention, the Rust checks in `./x check` and CI, and five TypeScript fixes on branch
+`opencode/secret-git-wait`: `.env` through `git`, the infinite `wait`, the timeout that restarted,
+`stop` with an unknown id, and the catalog cache's temp file.
 
 ## The audit reports
 

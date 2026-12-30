@@ -596,6 +596,8 @@ mod tests {
         assert_eq!(translate("Other", &json!({"x": 1}), dir), ("Other".to_string(), json!({"x": 1})));
         assert_eq!(session().len(), 36);
         assert!(marker("CLAUDE_CODE_SESSION_ID") && marker("CLAUDECODE") && !marker("CLAUDE_CODE_USE_BEDROCK"));
+        assert_eq!(reported("Not logged in · Please run /login").error.unwrap().code, Code::Auth);
+        assert_eq!(reported("overloaded").error.unwrap().code, Code::Provider);
     }
 
     #[test]

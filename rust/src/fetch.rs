@@ -307,5 +307,6 @@ mod tests {
     fn html_becomes_text() {
         let html = "<html><head><title>T</title><style>p{}</style></head><body><h1>Ports</h1><script>x()</script><p>Dev &amp; test use&nbsp;<b>7341</b>.</p><ul><li>one</li><li>two &#8212; &#x2014;</li></ul></body></html>";
         assert_eq!(text(html), "Ports\nDev & test use 7341.\n- one\n- two — —");
+        assert_eq!(text("a &nope; &#xD800; b"), "a &nope; &#xD800; b");
     }
 }

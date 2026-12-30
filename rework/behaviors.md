@@ -1,12 +1,14 @@
 # Behaviors
 
 Every behavior today's TypeScript tests pin, by test file, with where the Rust runtime stands on
-each area. Generated from the test names on 2026-12-24; the status lines are written by hand.
+each area. Generated from the test names on 2026-12-24; the status lines are written by hand, last on
+2026-12-29. Ported: Rust does it. Replaced: the design makes it moot. Dropped: left out on purpose.
+Waiting: needs the Rust `ai` client.
 A name is the behavior: the Rust runtime should do it, or this page should say why not.
 
 ## test/agent/code.test.ts (19)
 
-Not ported. Code Mode is out of the first Rust version.
+Dropped for now. Code Mode is out of the first Rust version.
 
 - scripts have no ambient process, imports, filesystem, network or timers
 - console output is kept, and a script that returns nothing shows what its calls returned
@@ -30,14 +32,14 @@ Not ported. Code Mode is out of the first Rust version.
 
 ## test/agent/fetch.test.ts (2)
 
-Not ported. Waits for providers, or belongs to a front end.
+Dropped. `fetch` in Rust returns the page only; question-focused extraction needed a helper model and is not carried over.
 
 - cancelling question-focused extraction aborts the helper rather than returning fallback text
 - helper failure explicitly offers raw fetch and never substitutes an invented answer
 
 ## test/agent/loop.test.ts (37)
 
-Partly. Calls, retries, the schema check, interrupted calls and the deadline are in `rust/src/agent.rs`. Compaction and the step limit wait for model data from `aroai`.
+Partly ported. Calls, retries, the schema check, repeated reads, missing tools, interrupted calls and the deadline are in `rust/src/agent.rs`. Waiting for `aroai`: compaction and checkpoints, the step limit, reasoning replay, protocol switching, what providers are told. Dropped: the Code Mode ones, extension tools (a host's tools arrive over the connection instead) and on-demand tool discovery.
 
 - ${protocol}: a tool call's output reaches the model and the answer comes back
 - ${protocol}: in Code Mode execute alone is offered and only the script's return reaches the model
@@ -79,14 +81,14 @@ Partly. Calls, retries, the schema check, interrupted calls and the deadline are
 
 ## test/agent/system.test.ts (2)
 
-Not ported. Waits for providers, or belongs to a front end.
+Partly ported. The project's instructions are read in `rust/src/prompt.rs`; the symlink and fsmonitor cases are not tested there yet.
 
 - instruction symlinks cannot send outside files to a provider
 - prompt construction never executes repository fsmonitor
 
 ## test/agent/tools.test.ts (39)
 
-Mostly. `read`, `list`, `grep`, `write`, `edit`, `shell` and `git` are in `rust/src/tools.rs` and `git.rs`. `fetch` and search are not ported.
+Ported, except the dropped ones. The file tools, `shell` and `git` are in `rust/src/tools.rs` and `git.rs`, `fetch` in `fetch.rs`, search in `search.rs`. Dropped: the shared confined reader (file tools run in-process behind path checks, a known gap), the structured results that only Code Mode read, and the clean-filter cases (the Rust tools never run a Git filter).
 
 - directory/symlink replacement cannot send reads or writes outside the OS grants
 - a turn's reads share one confined child, which survives a cancelled read and ends with the turn
@@ -130,7 +132,7 @@ Mostly. `read`, `list`, `grep`, `write`, `edit`, `shell` and `git` are in `rust/
 
 ## test/base/git.test.ts (9)
 
-Not ported. Waits for providers, or belongs to a front end.
+Replaced. A write task works in a copy and returns a patch (`rust/src/workspace.rs`), so there is no change bookkeeping and no worktree to create, lock or release. The copy's Git calls run behind the fence, which covers hooks and filters.
 
 - change bookkeeping never runs a repository's clean filter
 - files a turn committed count as changes, with the commits
@@ -144,14 +146,14 @@ Not ported. Waits for providers, or belongs to a front end.
 
 ## test/base/input.test.ts (2)
 
-Not ported. Waits for providers, or belongs to a front end.
+Dropped. The runtime has no terminal interface; that belongs to a front end.
 
 - keys that arrive together are read one at a time
 - mouse reports, paste markers and Alt-keys are never read as the Esc key
 
 ## test/base/term.test.ts (6)
 
-Not ported. Waits for providers, or belongs to a front end.
+Dropped. The runtime has no terminal interface; that belongs to a front end.
 
 - human fixtures reflow on phones using only monochrome emphasis
 - a multiselect marks membership with checkboxes and focus with bold, never the focus bar
@@ -162,7 +164,7 @@ Not ported. Waits for providers, or belongs to a front end.
 
 ## test/cli.test.ts (40)
 
-Partly. Requests, names, waits, follow-ups, stop and resume are in `rust/src/runtime.rs` and `rust/tests/cli.rs`. Settings, `doctor`, `install` and the other commands are not carried over.
+Mostly ported, in `rust/src/runtime.rs` and `rust/tests/cli.rs`: start, wait, collect, follow-up, stop, resume, restart after a lost runtime, timeouts, `dir`, all-or-nothing batches. Replaced: workers and their locks (one runtime process), worktrees (copies), `continue` (`send` and `resume`), sessions (named tasks). Dropped: `doctor`, help and typo suggestions, capability allowlists, the confinement switch (there is no unfenced mode). Waiting for `aroai`: missing keys and empty model lists.
 
 - empty model lists distinguish missing connections from unavailable selections
 - sandbox preparation failures finish the turn and release its worker lock
@@ -207,7 +209,7 @@ Partly. Requests, names, waits, follow-ups, stop and resume are in `rust/src/run
 
 ## test/harnesses/harness.test.ts (29)
 
-Not ported. Waits for providers, or belongs to a front end.
+Partly ported. The Claude Code engine is `rust/src/claude.rs`: restricted runs, the sandboxed write task, one session across turns, decoy cleanup, sign-in failures, no API keys or caller markers, a model name that reads as a flag. Stopping Claude Code is built but has no test. Dropped: the Codex wrapper, extensions, `config.json` harness entries, and installing skills (a host integration's job).
 
 - an error Codex recovers from doesn't discard its answer
 - a Codex failure that only mentions a login file isn't taken for being signed out
@@ -241,7 +243,7 @@ Not ported. Waits for providers, or belongs to a front end.
 
 ## test/providers/catalog.test.ts (4)
 
-Not ported. Waits for providers, or belongs to a front end.
+Waiting for `aroai`.
 
 - a model's protocol and endpoint come from its provider, or its own override
 - OpenCode's free-tier models, which answer 403 outside OpenCode, aren't offered
@@ -250,7 +252,7 @@ Not ported. Waits for providers, or belongs to a front end.
 
 ## test/providers/chatgpt.test.ts (13)
 
-Not ported. Waits for providers, or belongs to a front end.
+Waiting for `aroai`.
 
 - a sign-in pasted from another device saves a checked account for this host
 - the callback listener rejects unrelated returns before accepting the active sign-in
@@ -268,7 +270,7 @@ Not ported. Waits for providers, or belongs to a front end.
 
 ## test/providers/client.test.ts (4)
 
-Not ported. Waits for providers, or belongs to a front end.
+Waiting for `aroai`.
 
 - a key goes only to the provider's own address, one the user saved, or this computer
 - a transient failure is retried and reported
@@ -277,14 +279,14 @@ Not ported. Waits for providers, or belongs to a front end.
 
 ## test/providers/custom.test.ts (2)
 
-Not ported. Waits for providers, or belongs to a front end.
+Waiting for `aroai`.
 
 - creates a valid chat-completions catalog entry from manually supplied models
 - validates URLs and avoids sending a key over remote HTTP
 
 ## test/rules.test.ts (7)
 
-Not ported. The Rust crate has no layer or dependency rules yet.
+Dropped for now. The crate has one layer and no provider dependency yet; the import rule comes back with `aroai`.
 
 - Ai is the only runtime dependency
 - only provider modules may import Ai
@@ -296,7 +298,7 @@ Not ported. The Rust crate has no layer or dependency rules yet.
 
 ## test/sandbox/confine.test.ts (21)
 
-Not ported. Waits for providers, or belongs to a front end.
+Partly ported. `rust/src/fence.rs` tests that a command writes only its folder and scratch, reads nothing outside, gets no keys or agent sockets and has no network; public and private addresses are in `fetch.rs`. Replaced: every Git metadata protection, since the real repository is never writable to a task, only its copy. Dropped: the confinement switch and the Code Mode evaluator's policy. Not tested in Rust: shared memory, kernel keyrings and outside Unix sockets, which the same bubblewrap and helper enforce.
 
 - explicitly disabled confinement runs directly while filtering credentials
 - the evaluator's OS policy has no workspace read or scratch write access
@@ -322,13 +324,13 @@ Not ported. Waits for providers, or belongs to a front end.
 
 ## test/sandbox/linux.test.ts (1)
 
-Not ported. Waits for providers, or belongs to a front end.
+Ported without its own test: `probe` in `rust/src/fence.rs` tries the bundled then the system bubblewrap and keeps the first that runs.
 
 - bubblewrap discovery probes bundled/system candidates and pins only a successful executable
 
 ## test/sessions/models.test.ts (3)
 
-Not ported. Waits for providers, or belongs to a front end.
+Waiting for `aroai`. The helper model is dropped.
 
 - an explicitly named helper uses its own provider, credential and endpoint
 - an incomplete helper response is not presented as an answer
