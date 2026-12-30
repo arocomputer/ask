@@ -11,6 +11,7 @@ pub mod protocol;
 pub mod roles;
 pub mod runtime;
 pub mod schema;
+pub mod search;
 pub mod server;
 pub mod stop;
 pub mod store;

@@ -140,16 +140,17 @@ pub fn text(html: &str) -> String {
     BLANKS.replace_all(&out, "\n\n").trim().to_string()
 }
 
-struct Page {
+pub(crate) struct Page {
     status: u16,
     url: reqwest::Url,
     kind: String,
-    body: Vec<u8>,
+    pub(crate) body: Vec<u8>,
     cut: bool,
 }
 
 /// Downloads `href`, following redirects itself so each new host is checked; at most 2 MiB.
-async fn download(href: &str) -> Result<Page, String> {
+/// With `form`, the first request posts it as a form; a redirect is followed with a plain GET.
+pub(crate) async fn download(href: &str, mut form: Option<&str>) -> Result<Page, String> {
     let mut url = reqwest::Url::parse(href).map_err(|_| "url must be an absolute http or https address".to_string())?;
     for _ in 0..=REDIRECTS {
         if !["http", "https"].contains(&url.scheme()) {
@@ -167,8 +168,14 @@ async fn download(href: &str) -> Result<Page, String> {
             .user_agent("ask (https://github.com/arocomputer/ask)")
             .build()
             .map_err(|e| e.to_string())?;
-        let mut reply = client
-            .get(url.clone())
+        let request = match form.take() {
+            Some(form) => client
+                .post(url.clone())
+                .header("content-type", "application/x-www-form-urlencoded")
+                .body(form.to_string()),
+            None => client.get(url.clone()),
+        };
+        let mut reply = request
             .header("accept", "text/html, text/plain, application/json, */*;q=0.5")
             .send()
             .await
@@ -206,7 +213,7 @@ async fn download(href: &str) -> Result<Page, String> {
 }
 
 pub async fn run(input: &Value) -> Result<String, String> {
-    let page = download(input.get("url").and_then(Value::as_str).unwrap_or("").trim()).await?;
+    let page = download(input.get("url").and_then(Value::as_str).unwrap_or("").trim(), None).await?;
     let kind = page.kind.to_ascii_lowercase();
     let textual = kind.starts_with("text/") || ["json", "xml", "javascript", "yaml"].iter().any(|k| kind.contains(k));
     if !textual && page.body.contains(&0) {

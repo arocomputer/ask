@@ -1,11 +1,11 @@
-//! The tools a task's model may call: `read`, `list`, `grep`, `fetch` and `git` always; `write`, `edit`
+//! The tools a task's model may call: `read`, `list`, `grep`, `fetch`, `search` and `git` always; `write`, `edit`
 //! and `shell` in a write task. Every path is held inside the task's folder, environment files
 //! stay closed, and every output is bounded and says how to get the rest.
 //!
 //! The file tools run in this process and rely on those path checks. `shell` and `git` start
 //! programs, so they exist only where there is a fence (fence.rs).
 
-use crate::{fence::Fence, fetch, git, model::Spec, stop::Stop};
+use crate::{fence::Fence, fetch, git, model::Spec, search, stop::Stop};
 use regex::Regex;
 use serde_json::{Value, json};
 use std::{
@@ -102,6 +102,10 @@ pub fn tools(write: bool) -> Vec<Tool> {
         readonly: true,
         spec: fetch::spec(),
     });
+    all.push(Tool {
+        readonly: true,
+        spec: search::spec(),
+    });
     if fenced {
         all.push(Tool {
             readonly: true,
@@ -152,6 +156,7 @@ pub async fn run(name: &str, input: &Value, ctx: &Context) -> Output {
             "shell" => shell(input, ctx).await,
             "git" => git::run(input, ctx).await,
             "fetch" => fetch::run(input).await,
+            "search" => search::run(input).await,
             "read" | "list" | "grep" | "write" | "edit" => {
                 let (name, input, dir, stop) = (name.to_string(), input.clone(), ctx.dir.clone(), ctx.stop.clone());
                 let work = move || match name.as_str() {
@@ -194,6 +199,7 @@ pub fn summary(input: &Value) -> String {
         field("command")
             .or(field("path"))
             .or(field("url"))
+            .or(field("query"))
             .map(str::to_string)
             .unwrap_or_else(|| match input {
                 Value::Object(map) if map.is_empty() => String::new(),
