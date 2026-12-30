@@ -36,6 +36,7 @@ jobs:
             all: src/sandbox/* native/*
             unit: test/*
             unit e2e build: src/*
+            rust: rust/*
             e2e build: install.sh
             build: scripts/release/* LICENSE
             all: .github/workflows/ci.yml
@@ -93,6 +94,8 @@ jobs:
   # reports without failing the workflow until it has passed once.
   rust:
     name: rust (${{ matrix.name }})
+    needs: plan
+    if: fromJSON(needs.plan.outputs.plan).rust
     strategy:
       fail-fast: false
       matrix:
@@ -271,7 +274,7 @@ jobs:
   gate:
     name: ci
     if: always()
-    needs: [plan, unit, e2e, wsl, lint, build, audit]
+    needs: [plan, unit, rust, e2e, wsl, lint, build, audit]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions: {}
@@ -281,6 +284,7 @@ jobs:
           needs: ${{ toJSON(needs) }}
           jobs: |
             unit: unit
+            rust: rust
             e2e: e2e
             wsl: wsl
             build: build
