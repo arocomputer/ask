@@ -187,7 +187,7 @@ one trait (`rust/src/model.rs`). Until `aroai` exists, a model is a script of wr
 | Log | `store.rs` | One append-only log per task; nothing is rewritten |
 | Loop | `agent.rs` | Calls, retries, the deadline, the schema check, interrupted calls marked unknown |
 | Tools | `tools.rs`, `git.rs`, `fetch.rs`, `search.rs` | `read`, `list`, `grep`, `write`, `edit`, `shell`, read-only `git`, `fetch` and search, ported with their limits |
-| Fence | `fence.rs` | bubblewrap and `ask.sandbox` on Linux, Seatbelt on macOS (not yet run on a Mac); no unfenced mode |
+| Fence | `fence.rs` | bubblewrap and `ask.sandbox` on Linux, Seatbelt on macOS; no unfenced mode |
 | Engine | `claude.rs` | A `claude/MODEL` task runs on the user's own Claude Code instead of ask's loop |
 | Copy | `workspace.rs` | A write task's copy of its folder, and the patch out of it |
 | Roles | `roles.rs` | Ask's own, `.claude/agents` and `.opencode/agents` |
@@ -224,8 +224,8 @@ Decided while building; this settles "workspace in, patch out".
 
 - **Model providers, sign-in, the catalog.** They are `aroai`.
 - **Compaction, the step limit, the model profile.** They need context sizes from the catalog.
-- **A run on a Mac.** The macOS fence is ported and its profile unit-tested, but it has never
-  run on macOS. Its CI job reports without failing the workflow until it has passed once.
+- **A network test on macOS.** The macOS fence passes its tests on a Mac in CI, but no test
+  there tries the network; only the profile's text is checked.
 - **Question-focused `fetch`.** It needed a helper model; `fetch` returns the page.
 
 ### Added 2026-12-29
@@ -460,13 +460,13 @@ I ran this audit through ask itself: seven read-only tasks in one `start`.
 - [ ] Port `ai` to Rust (`aroai`), then write the adapter behind `rust/src/model.rs`.
 - [ ] Compaction, the step limit and the model profile, once the catalog gives context sizes.
 - [ ] Look at both prototypes in the terminal UIs: OpenCode's tool rows and child sessions, Claude Code's agent panel.
-- [ ] Run the macOS fence on a Mac, then make its CI job required.
+- [ ] A test that tries the network from inside the macOS fence.
 - [ ] Install the Codex plugin from its manifest, and try it in Codex's terminal UI.
 - [ ] Push `opencode/secret-git-wait` (five TypeScript fixes) once the owner says so.
 
 Done: the protocol ([protocol.md](protocol.md), draft 2), both prototypes ([provider.ts](provider.ts),
 [mod.js](mod.js)), the Rust runtime without providers, how a write task works, the behavior list
-gone through, `fetch` and search, the Claude Code engine, the macOS fence (unrun), the Codex
+gone through, `fetch` and search, the Claude Code engine, the macOS fence, the Codex
 plugin, retention, the Rust checks in `./x check` and CI, and five TypeScript fixes on branch
 `opencode/secret-git-wait`: `.env` through `git`, the infinite `wait`, the timeout that restarted,
 `stop` with an unknown id, and the catalog cache's temp file.

@@ -36,7 +36,7 @@ runtime stays up with nothing to do (60), `ASK_TIMEOUT` a turn's default time (9
 | `model.rs` | The one interface to a model, and the scripted model |
 | `tools.rs`, `git.rs`, `fetch.rs`, `search.rs` | The tools a model may call |
 | `claude.rs` | The Claude Code engine, for `claude/MODEL` tasks |
-| `fence.rs` | The fence around commands: Linux, and macOS not yet run on a Mac |
+| `fence.rs` | The fence around commands, on Linux and macOS |
 | `workspace.rs` | A write task's copy and its patch |
 | `roles.rs`, `prompt.rs`, `schema.rs`, `stop.rs` | Roles, the system prompt, the answer check, the stop flag |
 

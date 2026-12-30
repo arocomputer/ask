@@ -7,7 +7,8 @@
 //! profile written here. Where neither works, [`Fence::find`] fails and the tools that need a
 //! fence are not offered: there is no unfenced mode.
 //!
-//! The macOS half is a port of the TypeScript one and has not been run on a Mac yet.
+//! The macOS half is a port of the TypeScript one. Its tests run on a Mac in CI, except that
+//! nothing there tries the network: the profile's text is checked instead.
 
 use std::{
     env,
@@ -341,7 +342,9 @@ mod tests {
             "{text}"
         );
         // Only the loopback device is in a fresh network namespace: two header lines and `lo`.
-        assert!(text.lines().any(|l| l.trim() == "3"), "{text}");
+        if cfg!(target_os = "linux") {
+            assert!(text.lines().any(|l| l.trim() == "3"), "{text}");
+        }
 
         let out = fence
             .command(&dir, &scratch, false, &[], &["/bin/sh", "-c", "echo no > c.txt"])

@@ -90,8 +90,7 @@ jobs:
             exit 1
           fi
 
-  # The Rust runtime in rust/. Its macOS fence has not been run on a Mac yet, so that half
-  # reports without failing the workflow until it has passed once.
+  # The Rust runtime in rust/, on both systems its fence supports.
   rust:
     name: rust (${{ matrix.name }})
     needs: plan
@@ -103,7 +102,6 @@ jobs:
           - { name: linux, os: ubuntu-latest }
           - { name: macos, os: macos-latest }
     runs-on: ${{ matrix.os }}
-    continue-on-error: ${{ matrix.name == 'macos' }}
     timeout-minutes: 30
     env:
       # A runner where the fence can't be set up must fail, not skip the tests that need it.
