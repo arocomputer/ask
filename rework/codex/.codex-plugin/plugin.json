@@ -1,0 +1,6 @@
+{
+  "name": "ask",
+  "version": "0.0.0",
+  "description": "Hand tasks to ask subagents: read-only by default, write tasks in a copy that return a patch.",
+  "mcpServers": "./.mcp.json"
+}

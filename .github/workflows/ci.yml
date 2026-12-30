@@ -36,6 +36,7 @@ jobs:
             all: src/sandbox/* native/*
             unit: test/*
             unit e2e build: src/*
+            rust: rust/*
             e2e build: install.sh
             build: scripts/release/* LICENSE
             all: .github/workflows/ci.yml
@@ -88,6 +89,32 @@ jobs:
             printf '%s\n' "$changes"
             exit 1
           fi
+
+  # The Rust runtime in rust/, on both systems its fence supports.
+  rust:
+    name: rust (${{ matrix.name }})
+    needs: plan
+    if: fromJSON(needs.plan.outputs.plan).rust
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: linux, os: ubuntu-latest }
+          - { name: macos, os: macos-latest }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    env:
+      # A runner where the fence can't be set up must fail, not skip the tests that need it.
+      ASK_REQUIRE_FENCE: "1"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install Linux sandbox prerequisite
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y bubblewrap
+      - run: rustup update stable && rustup default stable
+      - run: ./x rust
 
   # Ask as people install it, on the oldest Linux and macOS it supports, where the
   # sandbox is likeliest to break (Ubuntu 22.04's kernel and bubblewrap, macOS 15).
@@ -245,7 +272,7 @@ jobs:
   gate:
     name: ci
     if: always()
-    needs: [plan, unit, e2e, wsl, lint, build, audit]
+    needs: [plan, unit, rust, e2e, wsl, lint, build, audit]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions: {}
@@ -255,6 +282,7 @@ jobs:
           needs: ${{ toJSON(needs) }}
           jobs: |
             unit: unit
+            rust: rust
             e2e: e2e
             wsl: wsl
             build: build
