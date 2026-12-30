@@ -89,10 +89,18 @@ jobs:
             exit 1
           fi
 
-  # The Rust runtime in rust/. Linux only until its fence is ported to macOS.
+  # The Rust runtime in rust/. Its macOS fence has not been run on a Mac yet, so that half
+  # reports without failing the workflow until it has passed once.
   rust:
-    name: rust
-    runs-on: ubuntu-latest
+    name: rust (${{ matrix.name }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: linux, os: ubuntu-latest }
+          - { name: macos, os: macos-latest }
+    runs-on: ${{ matrix.os }}
+    continue-on-error: ${{ matrix.name == 'macos' }}
     timeout-minutes: 30
     env:
       # A runner where the fence can't be set up must fail, not skip the tests that need it.
@@ -102,6 +110,7 @@ jobs:
         with:
           persist-credentials: false
       - name: Install Linux sandbox prerequisite
+        if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y bubblewrap
       - run: rustup update stable && rustup default stable
       - run: ./x rust

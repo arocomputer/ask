@@ -2,9 +2,12 @@
 //! calls inside a copy. A fenced command reads the system, the toolchains on PATH and the task's
 //! folder, writes only where it was told, and has no network.
 //!
-//! Linux only so far: bubblewrap gives the namespaces and `ask.sandbox` (native/sandbox.c)
-//! applies Landlock and seccomp inside them. Without both, [`Fence::find`] fails and the tools
-//! that need a fence are not offered: there is no unfenced mode.
+//! On Linux, bubblewrap gives the namespaces and `ask.sandbox` (native/sandbox.c) applies
+//! Landlock and seccomp inside them. On macOS, `sandbox-exec` runs the command under a Seatbelt
+//! profile written here. Where neither works, [`Fence::find`] fails and the tools that need a
+//! fence are not offered: there is no unfenced mode.
+//!
+//! The macOS half is a port of the TypeScript one and has not been run on a Mac yet.
 
 use std::{
     env,
@@ -14,9 +17,12 @@ use std::{
 };
 
 #[derive(Debug, Clone)]
-pub struct Fence {
-    helper: PathBuf,
-    bwrap: PathBuf,
+pub struct Fence(Kind);
+
+#[derive(Debug, Clone)]
+enum Kind {
+    Linux { helper: PathBuf, bwrap: PathBuf },
+    Seatbelt,
 }
 
 const NAMESPACES: [&str; 9] = [
@@ -31,23 +37,44 @@ const NAMESPACES: [&str; 9] = [
     "/",
 ];
 
-const SYSTEM: [&str; 15] = [
-    "/usr",
-    "/bin",
-    "/sbin",
-    "/lib",
-    "/lib32",
-    "/lib64",
-    "/libx32",
-    "/etc",
-    "/opt",
-    "/proc",
-    "/sys",
-    "/dev",
-    "/run/systemd/resolve",
-    "/nix/store",
-    "/snap",
-];
+/// The system folders every command needs to read.
+fn system() -> &'static [&'static str] {
+    if cfg!(target_os = "macos") {
+        &[
+            "/usr",
+            "/bin",
+            "/sbin",
+            "/System",
+            "/Library/Developer",
+            "/Library/Frameworks",
+            "/dev",
+            "/private/etc",
+            "/private/var/select",
+            "/private/var/db/xcode_select_link",
+        ]
+    } else {
+        &[
+            "/usr",
+            "/bin",
+            "/sbin",
+            "/lib",
+            "/lib32",
+            "/lib64",
+            "/libx32",
+            "/etc",
+            "/opt",
+            "/proc",
+            "/sys",
+            "/dev",
+            "/run/systemd/resolve",
+            "/nix/store",
+            "/snap",
+        ]
+    }
+}
+
+const SEATBELT: &str = "/usr/bin/sandbox-exec";
+const DEVICES: [&str; 4] = ["/dev/null", "/dev/zero", "/dev/full", "/dev/tty"];
 
 /// What a fenced command keeps of ask's environment. Credentials are not among them.
 const INHERITED: [&str; 10] = [
@@ -76,8 +103,20 @@ fn runs(path: &Path, args: &[&str]) -> Option<String> {
 }
 
 fn probe() -> Result<Fence, String> {
+    if cfg!(target_os = "macos") {
+        let works = runs(
+            Path::new(SEATBELT),
+            &["-p", "(version 1)(allow default)(deny network*)", "/usr/bin/true"],
+        )
+        .is_some();
+        return if works {
+            Ok(Fence(Kind::Seatbelt))
+        } else {
+            Err("Seatbelt (sandbox-exec) is unavailable".into())
+        };
+    }
     if !cfg!(target_os = "linux") {
-        return Err("ask can't fence commands on this platform yet".into());
+        return Err("ask can't fence commands on this platform".into());
     }
     let beside = |name: &str| env::current_exe().ok().and_then(|exe| Some(exe.parent()?.join(name)));
     let helpers = [
@@ -102,7 +141,7 @@ fn probe() -> Result<Fence, String> {
         .into_iter()
         .find(|p| runs(p, &probe).is_some())
         .ok_or("bubblewrap is missing, or can't make user and network namespaces")?;
-    Ok(Fence { helper, bwrap })
+    Ok(Fence(Kind::Linux { helper, bwrap }))
 }
 
 /// The folders on PATH and, for a `bin`, the installation around it, so tools work through their
@@ -130,6 +169,52 @@ fn toolchains() -> Vec<PathBuf> {
     out
 }
 
+/// The Seatbelt profile for a command: everything denied, then running programs, reading
+/// `read`, writing `write`, Unix sockets only in writable folders, and no IP networking.
+fn profile(read: &[PathBuf], write: &[PathBuf]) -> String {
+    let quoted = |path: &Path| serde_json::to_string(&path.to_string_lossy()).unwrap_or_default();
+    let under = |paths: &[PathBuf]| {
+        paths
+            .iter()
+            .map(|p| format!("(subpath {})", quoted(p)))
+            .collect::<Vec<_>>()
+            .join(" ")
+    };
+    // Every folder above a readable one, so the way down to it can be looked at.
+    let mut above: Vec<&Path> = Vec::new();
+    for path in read {
+        for parent in path.ancestors().skip(1).filter(|p| *p != Path::new("/")) {
+            if !above.contains(&parent) {
+                above.push(parent);
+            }
+        }
+    }
+    let mut lines = vec![
+        "(version 1)".to_string(),
+        "(deny default)".into(),
+        "(allow process-exec process-fork)".into(),
+        "(allow signal (target same-sandbox))".into(),
+        "(allow process-info* (target same-sandbox))".into(),
+        "(allow sysctl-read)".into(),
+        "(allow ipc-posix-sem ipc-posix-shm)".into(),
+        "(allow pseudo-tty)".into(),
+        r#"(allow iokit-open (iokit-registry-entry-class "RootDomainUserClient"))"#.into(),
+        r#"(allow mach-lookup (global-name "com.apple.system.opendirectoryd.libinfo") (global-name "com.apple.system.notification_center") (global-name "com.apple.dnssd.service"))"#.into(),
+        // dyld opens the root directory while locating the shared cache; no descendants granted.
+        r#"(allow file-read* (literal "/"))"#.into(),
+        r#"(allow file-read-metadata (literal "/var") (literal "/var/db") (literal "/etc") (literal "/tmp"))"#.into(),
+        format!("(allow file-read* {})", under(read)),
+        format!("(allow file-read-metadata {})", above.iter().map(|p| format!("(literal {})", quoted(p))).collect::<Vec<_>>().join(" ")),
+        format!("(allow file-write* {})", under(write)),
+        // F_MAKECOMPRESSED and F_TRANSFEREXTENTS change a file through a read-only descriptor.
+        "(deny system-fcntl (fcntl-command 80 110))".into(),
+        r##"(allow file-write-data file-ioctl (literal "/dev/null") (literal "/dev/zero") (literal "/dev/tty") (regex #"^/dev/ttys[0-9]+$"))"##.into(),
+        format!("(allow network-outbound (remote unix-socket {}))", under(write)),
+    ];
+    lines.retain(|line| !line.ends_with("* )") && !line.ends_with("metadata )"));
+    lines.join("\n")
+}
+
 impl Fence {
     /// The fence, or why there is none. Probed once.
     pub fn find() -> Result<&'static Fence, String> {
@@ -141,32 +226,46 @@ impl Fence {
     /// `write`, and always `scratch`, which is also its HOME and temp folder. `also` names more
     /// it may read, such as a repository's `.git` that lies outside `dir`.
     pub fn command(&self, dir: &Path, scratch: &Path, write: bool, also: &[PathBuf], argv: &[&str]) -> tokio::process::Command {
-        let mut cmd = tokio::process::Command::new(&self.bwrap);
-        cmd.args(NAMESPACES);
-        if write {
-            cmd.arg("--bind").arg(dir).arg(dir);
-        }
-        cmd.arg("--bind")
-            .arg(scratch)
-            .arg(scratch)
-            .args(["--proc", "/proc", "--dev", "/dev", "--"])
-            .arg(&self.helper);
-        for r in [dir, scratch]
+        // Rules are by real path: on macOS the temp folder is reached through a symlink.
+        let (dir, scratch) = (
+            dir.canonicalize().unwrap_or(dir.to_path_buf()),
+            scratch.canonicalize().unwrap_or(scratch.to_path_buf()),
+        );
+        let (dir, scratch) = (dir.as_path(), scratch.as_path());
+        let read: Vec<PathBuf> = [dir, scratch]
             .into_iter()
             .map(Path::to_path_buf)
-            .chain(SYSTEM.map(PathBuf::from))
+            .chain(system().iter().map(PathBuf::from))
             .chain(toolchains())
             .chain(also.iter().cloned())
-        {
-            cmd.arg("-r").arg(r);
-        }
-        if write {
-            cmd.arg("-w").arg(dir);
-        }
-        cmd.arg("-w").arg(scratch);
-        for dev in ["/dev/null", "/dev/zero", "/dev/full", "/dev/tty"] {
-            cmd.args(["-w", dev]);
-        }
+            .collect();
+        let writable: Vec<PathBuf> = write
+            .then(|| dir.to_path_buf())
+            .into_iter()
+            .chain([scratch.to_path_buf()])
+            .collect();
+        let mut cmd = match &self.0 {
+            Kind::Seatbelt => {
+                let mut cmd = tokio::process::Command::new(SEATBELT);
+                cmd.arg("-p").arg(profile(&read, &writable));
+                cmd
+            }
+            Kind::Linux { helper, bwrap } => {
+                let mut cmd = tokio::process::Command::new(bwrap);
+                cmd.args(NAMESPACES);
+                for w in &writable {
+                    cmd.arg("--bind").arg(w).arg(w);
+                }
+                cmd.args(["--proc", "/proc", "--dev", "/dev", "--"]).arg(helper);
+                for r in &read {
+                    cmd.arg("-r").arg(r);
+                }
+                for w in writable.iter().cloned().chain(DEVICES.map(PathBuf::from)) {
+                    cmd.arg("-w").arg(w);
+                }
+                cmd
+            }
+        };
         cmd.arg("--").args(argv).current_dir(dir).env_clear();
         for (key, value) in env::vars_os() {
             if key.to_str().is_some_and(|k| INHERITED.contains(&k) || k.starts_with("LC_")) {
@@ -193,10 +292,21 @@ impl Fence {
         cmd
     }
 }
-
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_seatbelt_profile_allows_only_what_the_command_was_given() {
+        let made = profile(&[PathBuf::from("/work/app"), PathBuf::from("/usr")], &[PathBuf::from("/work/app")]);
+        assert!(made.starts_with("(version 1)\n(deny default)\n"));
+        assert!(made.contains(r#"(allow file-read* (subpath "/work/app") (subpath "/usr"))"#));
+        assert!(made.contains(r#"(allow file-read-metadata (literal "/work"))"#));
+        assert!(made.contains(r#"(allow file-write* (subpath "/work/app"))"#));
+        assert!(made.contains(r#"(allow network-outbound (remote unix-socket (subpath "/work/app")))"#));
+        // No rule lets a packet out: the only network line is for Unix sockets in a writable folder.
+        assert_eq!(made.matches("network").count(), 1);
+    }
 
     #[tokio::test]
     async fn a_fenced_command_writes_only_where_it_may_and_has_no_network() {

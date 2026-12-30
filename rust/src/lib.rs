@@ -2,6 +2,7 @@
 
 pub mod agent;
 pub mod fence;
+pub mod fetch;
 pub mod git;
 pub mod model;
 pub mod prompt;
